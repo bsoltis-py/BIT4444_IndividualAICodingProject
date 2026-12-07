@@ -18,3 +18,18 @@ CREATE TABLE IF NOT EXISTS courses (
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Time Cards table
+CREATE TABLE IF NOT EXISTS time_cards (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    course_id INT NOT NULL,
+    date DATE NOT NULL,
+    hours DECIMAL(5,2) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'draft',
+    deleted_at DATETIME NULL DEFAULT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_timecard_user FOREIGN KEY (user_id) REFERENCES users(id),
+    CONSTRAINT fk_timecard_course FOREIGN KEY (course_id) REFERENCES courses(id)
+);
