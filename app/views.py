@@ -195,3 +195,99 @@ def admin_page():
     if session.get('role') != ROLE_ADMIN:
         return redirect('/')
     return render_template('admin.html')
+
+# Courses CRUD API (admin only)
+@app.route('/api/courses', methods=['GET'])
+@role_required(ROLE_ADMIN)
+def api_get_courses():
+    db = get_db()
+    cur = db.cursor()
+    cur.execute('SELECT id, name, code, deleted_at FROM courses WHERE deleted_at IS NULL')
+    rows = cur.fetchall()
+    courses = [dict(row) for row in rows]
+    cur.close()
+    return jsonify(courses)
+
+@app.route('/api/courses/<int:course_id>', methods=['GET'])
+@role_required(ROLE_ADMIN)
+def api_get_course(course_id):
+    db = get_db()
+    cur = db.cursor()
+    sql = 'SELECT id, name, code, deleted_at FROM courses WHERE id=%s AND deleted_at IS NULL'
+    if isinstance(db, sqlite3.Connection):
+        sql = sql.replace('%s', '?')
+    cur.execute(sql, (course_id,))
+    row = cur.fetchone()
+    cur.close()
+    if not row:
+        return jsonify({'error': 'Course not found'}), 404
+    return jsonify(dict(row))
+
+@app.route('/api/courses', methods=['POST'])
+@role_required(ROLE_ADMIN)
+def api_create_course():
+    data = request.get_json()
+    name = data.get('name')
+    code = data.get('code')
+    if not name or not code:
+        return jsonify({'error': 'name and code required'}), 400
+    db = get_db()
+    cur = db.cursor()
+    sql = 'INSERT INTO courses (name, code) VALUES (%s, %s)'
+    if isinstance(db, sqlite3.Connection):
+        sql = sql.replace('%s', '?')
+    cur.execute(sql, (name, code))
+    db.commit()
+    new_id = cur.lastrowid
+    cur.close()
+    return jsonify({'id': new_id, 'name': name, 'code': code}), 201
+
+@app.route('/api/courses/<int:course_id>', methods=['PUT'])
+@role_required(ROLE_ADMIN)
+def api_update_course(course_id):
+    data = request.get_json()
+    name = data.get('name')
+    code = data.get('code')
+    if not name and not code:
+        return jsonify({'error': 'No fields to update'}), 400
+    db = get_db()
+    cur = db.cursor()
+    updates = []
+    params = []
+    if name:
+        updates.append('name=%s')
+        params.append(name)
+    if code:
+        updates.append('code=%s')
+        params.append(code)
+    params.append(course_id)
+    set_clause = ', '.join(updates)
+    sql = f'UPDATE courses SET {set_clause} WHERE id=%s'
+    if isinstance(db, sqlite3.Connection):
+        sql = sql.replace('%s', '?')
+    cur.execute(sql, tuple(params))
+    db.commit()
+    cur.close()
+    return jsonify({'message': 'Course updated'}), 200
+
+@app.route('/api/courses/<int:course_id>', methods=['DELETE'])
+@role_required(ROLE_ADMIN)
+def api_delete_course(course_id):
+    db = get_db()
+    cur = db.cursor()
+    sql = 'UPDATE courses SET deleted_at = CURRENT_TIMESTAMP WHERE id=%s'
+    if isinstance(db, sqlite3.Connection):
+        sql = sql.replace('%s', '?')
+    cur.execute(sql, (course_id,))
+    db.commit()
+    cur.close()
+    return jsonify({'message': 'Course soft-deleted'}), 200
+
+# Courses admin UI page
+@app.route('/admin/courses')
+def admin_courses_page():
+    if 'user_id' not in session:
+        return redirect('/login')
+    if session.get('role') != ROLE_ADMIN:
+        return redirect('/')
+    return render_template('courses.html')
