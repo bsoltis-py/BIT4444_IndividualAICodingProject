@@ -236,7 +236,12 @@ def api_create_course():
     sql = 'INSERT INTO courses (name, code) VALUES (%s, %s)'
     if isinstance(db, sqlite3.Connection):
         sql = sql.replace('%s', '?')
-    cur.execute(sql, (name, code))
+    try:
+        cur.execute(sql, (name, code))
+    except Exception as e:
+        # Handle duplicate code or other integrity errors
+        db.rollback()
+        return jsonify({'error': str(e)}), 400
     db.commit()
     new_id = cur.lastrowid
     cur.close()
@@ -265,7 +270,11 @@ def api_update_course(course_id):
     sql = f'UPDATE courses SET {set_clause} WHERE id=%s'
     if isinstance(db, sqlite3.Connection):
         sql = sql.replace('%s', '?')
-    cur.execute(sql, tuple(params))
+    try:
+        cur.execute(sql, tuple(params))
+    except Exception as e:
+        db.rollback()
+        return jsonify({'error': str(e)}), 400
     db.commit()
     cur.close()
     return jsonify({'message': 'Course updated'}), 200

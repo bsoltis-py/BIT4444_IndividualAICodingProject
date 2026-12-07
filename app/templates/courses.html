@@ -2,9 +2,18 @@
 
 {% block content %}
 <h2>Course Management</h2>
+
+<!-- Create Course Form -->
+<form id="create-course-form">
+  <label>Name: <input type="text" id="course-name" required></label>
+  <label>Code: <input type="text" id="course-code" required></label>
+  <button type="submit">Create Course</button>
+  <span id="create-error" style="color:red;"></span>
+</form>
+<br>
 <table id="courses-table" border="1">
   <thead>
-    <tr><th>ID</th><th>Name</th><th>Code</th></tr>
+    <tr><th>ID</th><th>Name</th><th>Code</th><th>Actions</th></tr>
   </thead>
   <tbody></tbody>
 </table>
@@ -17,10 +26,67 @@ async function loadCourses() {
   tbody.innerHTML = '';
   courses.forEach(c => {
     const tr = document.createElement('tr');
-    tr.innerHTML = `<td>${c.id}</td><td>${c.name}</td><td>${c.code}</td>`;
+    tr.dataset.id = c.id;
+    tr.innerHTML = `<td>${c.id}</td><td>${c.name}</td><td>${c.code}</td>` +
+      `<td>` +
+        `<button onclick="editCourse(${c.id}, '${c.name}', '${c.code}')">Edit</button>` +
+        `<button onclick="deleteCourse(${c.id})">Delete</button>` +
+      `</td>`;
     tbody.appendChild(tr);
   });
 }
+
+// Create Course
+document.getElementById('create-course-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = document.getElementById('course-name').value.trim();
+  const code = document.getElementById('course-code').value.trim();
+  const errSpan = document.getElementById('create-error');
+  errSpan.textContent = '';
+  const resp = await fetch('/api/courses', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({name, code})
+  });
+  if (!resp.ok) {
+    const data = await resp.json();
+    errSpan.textContent = data.error || 'Error creating course';
+    return;
+  }
+  document.getElementById('course-name').value = '';
+  document.getElementById('course-code').value = '';
+  loadCourses();
+});
+
+async function editCourse(id, currentName, currentCode) {
+  const name = prompt('Enter new name:', currentName);
+  if (name === null) return; // cancelled
+  const code = prompt('Enter new code:', currentCode);
+  if (code === null) return;
+  const resp = await fetch(`/api/courses/${id}`, {
+    method: 'PUT',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({name: name.trim(), code: code.trim()})
+  });
+  if (!resp.ok) {
+    const data = await resp.json();
+    alert(data.error || 'Error updating course');
+    return;
+  }
+  loadCourses();
+}
+
+async function deleteCourse(id) {
+  if (!confirm('Are you sure you want to delete this course?')) return;
+  const resp = await fetch(`/api/courses/${id}`, {method: 'DELETE'});
+  if (!resp.ok) {
+    const data = await resp.json();
+    alert(data.error || 'Error deleting course');
+    return;
+  }
+  loadCourses();
+}
+
 loadCourses();
 </script>
 {% endblock %}
