@@ -44,8 +44,9 @@ Provide a web application that lets TAs submit, edit, and cancel **draft** time�
   - Define three roles (`TA_STUDENT`, `TA_MANAGER`, `ADMIN`) with permissions described in the user stories.
 - **Notification System**
   - Integrate a dual‑channel notifier that sends an email (via SMTP) and triggers an in‑app toast (via a WebSocket/message queue) for submission, approval, rejection, and cancellation events.
-- **Cancel‑Action Workflow**
-  - Enforce that only the owning TA can delete a *draft* time‑card; only Faculty (`TA_MANAGER`) can cancel a card that has been submitted for review.
+- **Cancel-Action Workflow**
+  - A TA can delete only their own **draft** time-cards. Deleting is a soft delete: the card's `deleted_at` is set and it no longer appears in lists.
+  - Only Faculty (`TA_MANAGER`) can cancel a time-card that has been **submitted or is under review**. Cancelling sets the status to `cancelled` and records `cancelled_by` and `cancelled_at`; the card stays visible in history.
 - **Rejection Workflow**
   - When Faculty (`TA_MANAGER`) rejects a time-card, its status returns to `draft`. The TA can then edit the same card and resubmit it; no new card is created. `rejected_by` and `rejected_at` keep a record of the rejection.
 - **Validation Rules** (enforced at the API layer)
