@@ -1,7 +1,7 @@
 Title: Course Management
 Type: AFK
 Blocked by: 01
-User stories covered: 13, 20
+User stories covered: 13, 19
 
 ## Parent
 

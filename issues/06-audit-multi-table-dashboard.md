@@ -1,7 +1,7 @@
 Title: Audit & Multi-Table Dashboard
 Type: AFK
 Blocked by: 04
-User stories covered: 11, 16, 17, 18, 20
+User stories covered: 11, 16, 17, 18, 19
 
 ## Parent
 

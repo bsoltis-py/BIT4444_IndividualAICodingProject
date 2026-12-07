@@ -1,7 +1,7 @@
 Title: Faculty Review Workflow
 Type: AFK
 Blocked by: 03
-User stories covered: 7, 8, 9, 10, 11, 22, 21, 16, 17, 18
+User stories covered: 7, 8, 9, 10, 11, 21, 20, 16, 17, 18
 
 ## Parent
 

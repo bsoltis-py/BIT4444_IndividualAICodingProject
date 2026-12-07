@@ -1,7 +1,7 @@
 Title: TA Time‑Card CRUD (Draft)
 Type: AFK
 Blocked by: 01, 02
-User stories covered: 1, 2, 3, 4, 5, 21, 16
+User stories covered: 1, 2, 3, 4, 5, 20, 16
 
 ## Parent
 
