@@ -34,7 +34,6 @@ Provide a web application that lets TAs submit, edit, and cancel **draft** time�
 - **Data Model**
   - Add `approved_by`, `rejected_by`, `approved_at`, `rejected_at`, `canceled_at`, and `canceled_by` columns to `time_cards`.
   - Add `deleted_at` (soft‑delete) to all core tables (`users`, `courses`, `assignments`, `time_cards`).
-  - Remove the foreign key from `assignments` to `courses`.
   - Use `approved_by` / `rejected_by` instead of a generic `admin_id` to track distinct actions.
 - **Authentication**
   - Implement local username/password login (bcrypt‑hashed passwords stored in `users.password_hash`).
