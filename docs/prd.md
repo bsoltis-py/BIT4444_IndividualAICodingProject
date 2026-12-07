@@ -25,8 +25,9 @@ Provide a web application that lets TAs submit, edit, and cancel **draft** time�
 16. As an **Administrator**, I want soft‑delete (via `deleted_at`) for all entities, so that historical data is never lost.
 17. As an **Administrator**, I want timestamps `approved_at`, `rejected_at`, and `canceled_at` on the time‑card table, so that the audit trail is complete.
 18. As an **Administrator**, I want separate `approved_by` and `rejected_by` columns (rather than a single `admin_id`), so that the system can record distinct actors for each action.
-19. As an **Administrator**, I want the `Assignment → Course` relationship removed, simplifying the data model.
+19. As an **Administrator**, I want each assignment linked to a course, so that the UI can show assignments for each course.
 20. As an **Administrator**, I want the system scoped to the Pamplin School of Business only, so that no multi‑tenant logic is required.
+21. As a **TA**, I want a rejected time-card to return to draft, so that I can fix it and resubmit it without starting over.
 
 *(The list continues to cover every CRUD endpoint, validation rule, UI page, and permission scenario derived from the agreed decisions.)*
 
@@ -43,6 +44,8 @@ Provide a web application that lets TAs submit, edit, and cancel **draft** time�
   - Integrate a dual‑channel notifier that sends an email (via SMTP) and triggers an in‑app toast (via a WebSocket/message queue) for submission, approval, rejection, and cancellation events.
 - **Cancel‑Action Workflow**
   - Enforce that only the owning TA can delete a *draft* time‑card; only Faculty (`TA_MANAGER`) can cancel a card that has been submitted for review.
+- **Rejection Workflow**
+  - When Faculty (`TA_MANAGER`) rejects a time-card, its status returns to `draft`. The TA can then edit the same card and resubmit it; no new card is created. `rejected_by` and `rejected_at` keep a record of the rejection.
 - **Validation Rules** (enforced at the API layer)
   - Unique, valid email for users.
   - `TimeCard.hours` must be a positive decimal ≤ 24.
@@ -71,7 +74,6 @@ Provide a web application that lets TAs submit, edit, and cancel **draft** time�
 ## Out of Scope
 - Multi‑tenant deployment (support for multiple schools or departments).
 - Integration with university Single Sign‑On (SSO) providers.
-- Restoring the removed `Assignment → Course` relationship.
 - Advanced reporting or analytics beyond the CSV export of approved time‑cards.
 - Mobile‑native clients; the scope is limited to the web application.
 
