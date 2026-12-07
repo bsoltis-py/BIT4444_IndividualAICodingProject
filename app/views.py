@@ -4,12 +4,35 @@ Copyright (c) 2019 - present AppSeed.us
 """
 
 # Flask modules
-from flask   import render_template, request, redirect, url_for, flash
-from jinja2  import TemplateNotFound
+from flask import render_template, request, redirect, url_for, flash, jsonify, session
+from jinja2 import TemplateNotFound
+import bcrypt
+import sqlite3
 
 # App modules
-from app import app
-# from app.models import Profiles
+from app import app, get_db
+# Role constants
+ROLE_STUDENT = 'TA_STUDENT'
+ROLE_MANAGER = 'TA_MANAGER'
+ROLE_ADMIN = 'ADMIN'
+
+def login_required(f):
+    def wrapper(*args, **kwargs):
+        if 'user_id' not in session:
+            return jsonify({'error': 'Authentication required'}), 401
+        return f(*args, **kwargs)
+    wrapper.__name__ = f.__name__
+    return wrapper
+
+def role_required(*roles):
+    def decorator(f):
+        def wrapper(*args, **kwargs):
+            if session.get('role') not in roles:
+                return jsonify({'error': 'Insufficient permissions'}), 403
+            return f(*args, **kwargs)
+        wrapper.__name__ = f.__name__
+        return wrapper
+    return decorator
 
 # App main route + generic routing
 @app.route('/')
@@ -19,3 +42,115 @@ def index():
 @app.route('/about')
 def about():
     return render_template('about.html')
+
+# Authentication endpoint
+@app.route('/api/login', methods=['POST'])
+def api_login():
+    data = request.get_json()
+    username = data.get('username')
+    password = data.get('password')
+    if not username or not password:
+        return jsonify({'error': 'Username and password required'}), 400
+    db = get_db()
+    cur = db.cursor()
+    sql = 'SELECT id, password_hash, role FROM users WHERE username=%s AND is_active=1'
+    if isinstance(db, sqlite3.Connection):
+        sql = sql.replace('%s', '?')
+    cur.execute(sql, (username,))
+    user = cur.fetchone()
+    cur.close()
+    if user and bcrypt.checkpw(password.encode('utf-8'), user['password_hash'].encode('utf-8')):
+        session['user_id'] = user['id']
+        session['role'] = user['role']
+        return jsonify({'message': 'Login successful', 'role': user['role']})
+    return jsonify({'error': 'Invalid credentials'}), 401
+
+# Logout
+@app.route('/api/logout', methods=['POST'])
+def api_logout():
+    session.clear()
+    return jsonify({'message': 'Logged out'})
+
+# User CRUD endpoints (admin only)
+@app.route('/api/users', methods=['GET'])
+@role_required(ROLE_ADMIN)
+def api_get_users():
+    db = get_db()
+    cur = db.cursor()
+    cur.execute('SELECT id, username, role, is_active FROM users')
+    rows = cur.fetchall()
+    users = [dict(row) for row in rows]
+    cur.close()
+    return jsonify(users)
+
+@app.route('/api/users', methods=['POST'])
+@role_required(ROLE_ADMIN)
+def api_create_user():
+    data = request.get_json()
+    username = data.get('username')
+    password = data.get('password')
+    role = data.get('role', ROLE_STUDENT)
+    if not username or not password:
+        return jsonify({'error': 'username and password required'}), 400
+    pw_hash = bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
+    db = get_db()
+    cur = db.cursor()
+    sql = 'INSERT INTO users (username, password_hash, role, is_active) VALUES (%s, %s, %s, 1)'
+    if isinstance(db, sqlite3.Connection):
+        sql = sql.replace('%s', '?')
+    cur.execute(sql, (username, pw_hash, role))
+    db.commit()
+    user_id = cur.lastrowid
+    cur.close()
+    return jsonify({'id': user_id, 'username': username, 'role': role, 'is_active': 1}), 201
+
+@app.route('/api/users/<int:user_id>', methods=['PUT'])
+@role_required(ROLE_ADMIN)
+def api_update_user(user_id):
+    data = request.get_json()
+    username = data.get('username')
+    role = data.get('role')
+    is_active = data.get('is_active')
+    updates = []
+    params = []
+    if username is not None:
+        updates.append('username=%s')
+        params.append(username)
+    if role is not None:
+        updates.append('role=%s')
+        params.append(role)
+    if is_active is not None:
+        updates.append('is_active=%s')
+        params.append(1 if is_active else 0)
+    if not updates:
+        return jsonify({'error': 'No fields to update'}), 400
+    params.append(user_id)
+    db = get_db()
+    cur = db.cursor()
+    set_clause = ', '.join(updates)
+    sql = f"UPDATE users SET {set_clause} WHERE id=%s"
+    if isinstance(db, sqlite3.Connection):
+        sql = sql.replace('%s', '?')
+    cur.execute(sql, tuple(params))
+    db.commit()
+    cur.close()
+    return jsonify({'message': 'User updated'}), 200
+
+@app.route('/api/users/<int:user_id>', methods=['DELETE'])
+@role_required(ROLE_ADMIN)
+def api_delete_user(user_id):
+    db = get_db()
+    cur = db.cursor()
+    sql = 'UPDATE users SET is_active=0 WHERE id=%s'
+    if isinstance(db, sqlite3.Connection):
+        sql = sql.replace('%s', '?')
+    cur.execute(sql, (user_id,))
+    db.commit()
+    cur.close()
+    return jsonify({'message': 'User soft-deleted'}), 200
+
+# Admin UI grid
+@app.route('/admin')
+@role_required(ROLE_ADMIN)
+def admin_page():
+    return render_template('admin.html')

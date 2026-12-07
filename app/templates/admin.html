@@ -1,0 +1,26 @@
+{% extends "layouts/base.html" %}
+
+{% block content %}
+<h2>Admin User Management</h2>
+<table id="users-table" border="1">
+  <thead>
+    <tr><th>ID</th><th>Username</th><th>Role</th><th>Active</th></tr>
+  </thead>
+  <tbody></tbody>
+</table>
+<script>
+async function loadUsers() {
+  const resp = await fetch('/api/users');
+  if (!resp.ok) { alert('Failed to load users'); return; }
+  const users = await resp.json();
+  const tbody = document.querySelector('#users-table tbody');
+  tbody.innerHTML = '';
+  users.forEach(u => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${u.id}</td><td>${u.username}</td><td>${u.role}</td><td>${u.is_active}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+loadUsers();
+</script>
+{% endblock %}
