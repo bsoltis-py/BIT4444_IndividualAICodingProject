@@ -53,12 +53,15 @@ def api_login():
         return jsonify({'error': 'Username and password required'}), 400
     db = get_db()
     cur = db.cursor()
-    sql = 'SELECT id, password_hash, role FROM users WHERE username=%s AND deleted_at IS NULL'
+    sql = 'SELECT id, password_hash, role, deleted_at FROM users WHERE username=%s AND deleted_at IS NULL'
     if isinstance(db, sqlite3.Connection):
         sql = sql.replace('%s', '?')
     cur.execute(sql, (username,))
     user = cur.fetchone()
     cur.close()
+    # Ensure the account is not soft‑deleted (deleted_at should be NULL)
+    if user and user.get('deleted_at') is not None:
+        return jsonify({'error': 'Invalid credentials'}), 401
     if user and bcrypt.checkpw(password.encode('utf-8'), user['password_hash'].encode('utf-8')):
         session['user_id'] = user['id']
         session['role'] = user['role']
