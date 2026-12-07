@@ -111,6 +111,144 @@ def login_page():
     error = 'Invalid credentials'
     return render_template('login.html', error=error), 401
 
+# ---------------------------------------------------------------------------
+# Time Card CRUD endpoints (TA access)
+from datetime import date, datetime
+
+@app.route('/api/time_cards', methods=['POST'])
+@login_required
+def api_create_time_card():
+    data = request.get_json()
+    user_id = session.get('user_id')
+    course_id = data.get('course_id')
+    card_date_str = data.get('date')
+    hours = data.get('hours')
+    # Validation
+    if not course_id or not card_date_str or hours is None:
+        return jsonify({'error': 'course_id, date, and hours required'}), 400
+    try:
+        card_date = datetime.strptime(card_date_str, '%Y-%m-%d').date()
+    except ValueError:
+        return jsonify({'error': 'Invalid date format, expected YYYY-MM-DD'}), 400
+    if card_date > date.today():
+        return jsonify({'error': 'Date cannot be in the future'}), 400
+    try:
+        hrs = float(hours)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'Hours must be a number'}), 400
+    if hrs < 0 or hrs > 24:
+        return jsonify({'error': 'Hours must be between 0 and 24'}), 400
+    db = get_db()
+    cur = db.cursor()
+    sql = 'INSERT INTO time_cards (user_id, course_id, date, hours, status) VALUES (%s, %s, %s, %s, %s)'
+    if isinstance(db, sqlite3.Connection):
+        sql = sql.replace('%s', '?')
+    cur.execute(sql, (user_id, course_id, card_date_str, hrs, 'draft'))
+    db.commit()
+    new_id = cur.lastrowid
+    cur.close()
+    return jsonify({'id': new_id, 'user_id': user_id, 'course_id': course_id, 'date': card_date_str, 'hours': hrs, 'status': 'draft'}), 201
+
+@app.route('/api/time_cards', methods=['GET'])
+@login_required
+def api_list_time_cards():
+    user_id = session.get('user_id')
+    db = get_db()
+    cur = db.cursor()
+    sql = 'SELECT * FROM time_cards WHERE user_id=%s AND deleted_at IS NULL'
+    if isinstance(db, sqlite3.Connection):
+        sql = sql.replace('%s', '?')
+    cur.execute(sql, (user_id,))
+    rows = cur.fetchall()
+    cards = [dict(row) for row in rows]
+    cur.close()
+    return jsonify(cards)
+
+@app.route('/api/time_cards/<int:card_id>', methods=['PUT'])
+@login_required
+def api_update_time_card(card_id):
+    user_id = session.get('user_id')
+    data = request.get_json()
+    # Only allow editing of own draft cards
+    db = get_db()
+    cur = db.cursor()
+    sql_check = 'SELECT user_id, status FROM time_cards WHERE id=%s AND deleted_at IS NULL'
+    if isinstance(db, sqlite3.Connection):
+        sql_check = sql_check.replace('%s', '?')
+    cur.execute(sql_check, (card_id,))
+    row = cur.fetchone()
+    if not row:
+        cur.close()
+        return jsonify({'error': 'Time card not found'}), 404
+    if row['user_id'] != user_id:
+        cur.close()
+        return jsonify({'error': 'Permission denied'}), 403
+    if row['status'] != 'draft':
+        cur.close()
+        return jsonify({'error': 'Only draft cards can be edited'}), 400
+    # Process allowed fields: course_id, date, hours
+    fields = []
+    params = []
+    if 'course_id' in data:
+        fields.append('course_id=%s')
+        params.append(data['course_id'])
+    if 'date' in data:
+        try:
+            datetime.strptime(data['date'], '%Y-%m-%d')
+        except ValueError:
+            cur.close()
+            return jsonify({'error': 'Invalid date format'}), 400
+        fields.append('date=%s')
+        params.append(data['date'])
+    if 'hours' in data:
+        try:
+            hrs = float(data['hours'])
+        except (TypeError, ValueError):
+            cur.close()
+            return jsonify({'error': 'Hours must be a number'}), 400
+        if hrs < 0 or hrs > 24:
+            cur.close()
+            return jsonify({'error': 'Hours must be between 0 and 24'}), 400
+        fields.append('hours=%s')
+        params.append(hrs)
+    if not fields:
+        cur.close()
+        return jsonify({'error': 'No updatable fields provided'}), 400
+    params.append(card_id)
+    sql_update = f"UPDATE time_cards SET {', '.join(fields)} WHERE id=%s"
+    if isinstance(db, sqlite3.Connection):
+        sql_update = sql_update.replace('%s', '?')
+    cur.execute(sql_update, tuple(params))
+    db.commit()
+    cur.close()
+    return jsonify({'message': 'Time card updated'}), 200
+
+@app.route('/api/time_cards/<int:card_id>', methods=['DELETE'])
+@login_required
+def api_delete_time_card(card_id):
+    user_id = session.get('user_id')
+    db = get_db()
+    cur = db.cursor()
+    sql_check = 'SELECT user_id FROM time_cards WHERE id=%s AND deleted_at IS NULL'
+    if isinstance(db, sqlite3.Connection):
+        sql_check = sql_check.replace('%s', '?')
+    cur.execute(sql_check, (card_id,))
+    row = cur.fetchone()
+    if not row:
+        cur.close()
+        return jsonify({'error': 'Time card not found'}), 404
+    if row['user_id'] != user_id:
+        cur.close()
+        return jsonify({'error': 'Permission denied'}), 403
+    # Soft delete
+    sql_del = 'UPDATE time_cards SET deleted_at = CURRENT_TIMESTAMP WHERE id=%s'
+    if isinstance(db, sqlite3.Connection):
+        sql_del = sql_del.replace('%s', '?')
+    cur.execute(sql_del, (card_id,))
+    db.commit()
+    cur.close()
+    return jsonify({'message': 'Time card cancelled'}), 200
+
 # User CRUD endpoints (admin only)
 @app.route('/api/users', methods=['GET'])
 @role_required(ROLE_ADMIN)
