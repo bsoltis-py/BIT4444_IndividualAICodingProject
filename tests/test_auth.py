@@ -37,11 +37,13 @@ def test_user_crud_admin(client):
     # Delete (soft) user
     del_resp = client.delete(f'/api/users/{uid}')
     assert del_resp.status_code == 200
-    # Verify is_active false
+    # Verify user no longer appears in list
     list_resp2 = client.get('/api/users')
     users2 = list_resp2.get_json()
-    user2 = next(u for u in users2 if u['id'] == uid)
-    assert user2['is_active'] == 0
+    assert not any(u['id'] == uid for u in users2)
+    # Verify cannot log in
+    login_resp = client.post('/api/login', json={'username': 'testuser', 'password': 'testpw'})
+    assert login_resp.status_code == 401
 
 
 def test_user_access_non_admin(client):

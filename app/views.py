@@ -53,7 +53,7 @@ def api_login():
         return jsonify({'error': 'Username and password required'}), 400
     db = get_db()
     cur = db.cursor()
-    sql = 'SELECT id, password_hash, role FROM users WHERE username=%s AND is_active=1'
+    sql = 'SELECT id, password_hash, role FROM users WHERE username=%s AND deleted_at IS NULL'
     if isinstance(db, sqlite3.Connection):
         sql = sql.replace('%s', '?')
     cur.execute(sql, (username,))
@@ -77,7 +77,7 @@ def api_logout():
 def api_get_users():
     db = get_db()
     cur = db.cursor()
-    cur.execute('SELECT id, username, role, is_active FROM users')
+    cur.execute('SELECT id, username, role, deleted_at FROM users WHERE deleted_at IS NULL')
     rows = cur.fetchall()
     users = [dict(row) for row in rows]
     cur.close()
@@ -95,14 +95,14 @@ def api_create_user():
     pw_hash = bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
     db = get_db()
     cur = db.cursor()
-    sql = 'INSERT INTO users (username, password_hash, role, is_active) VALUES (%s, %s, %s, 1)'
+    sql = 'INSERT INTO users (username, password_hash, role) VALUES (%s, %s, %s)'
     if isinstance(db, sqlite3.Connection):
         sql = sql.replace('%s', '?')
     cur.execute(sql, (username, pw_hash, role))
     db.commit()
     user_id = cur.lastrowid
     cur.close()
-    return jsonify({'id': user_id, 'username': username, 'role': role, 'is_active': 1}), 201
+    return jsonify({'id': user_id, 'username': username, 'role': role}), 201
 
 @app.route('/api/users/<int:user_id>', methods=['PUT'])
 @role_required(ROLE_ADMIN)
@@ -110,7 +110,6 @@ def api_update_user(user_id):
     data = request.get_json()
     username = data.get('username')
     role = data.get('role')
-    is_active = data.get('is_active')
     updates = []
     params = []
     if username is not None:
@@ -119,9 +118,6 @@ def api_update_user(user_id):
     if role is not None:
         updates.append('role=%s')
         params.append(role)
-    if is_active is not None:
-        updates.append('is_active=%s')
-        params.append(1 if is_active else 0)
     if not updates:
         return jsonify({'error': 'No fields to update'}), 400
     params.append(user_id)
@@ -141,7 +137,7 @@ def api_update_user(user_id):
 def api_delete_user(user_id):
     db = get_db()
     cur = db.cursor()
-    sql = 'UPDATE users SET is_active=0 WHERE id=%s'
+    sql = 'UPDATE users SET deleted_at = CURRENT_TIMESTAMP WHERE id=%s'
     if isinstance(db, sqlite3.Connection):
         sql = sql.replace('%s', '?')
     cur.execute(sql, (user_id,))
