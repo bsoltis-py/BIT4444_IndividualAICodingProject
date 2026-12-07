@@ -25,17 +25,16 @@ Provide a web application that lets TAs submit, edit, and cancel **draft** time�
 16. As an **Administrator**, I want soft‑delete (via `deleted_at`) for all entities, so that historical data is never lost.
 17. As an **Administrator**, I want timestamps `approved_at`, `rejected_at`, and `canceled_at` on the time‑card table, so that the audit trail is complete.
 18. As an **Administrator**, I want separate `approved_by` and `rejected_by` columns (rather than a single `admin_id`), so that the system can record distinct actors for each action.
-19. As an **Administrator**, I want each assignment linked to a course, so that the UI can show assignments for each course.
-20. As an **Administrator**, I want the system scoped to the Pamplin School of Business only, so that no multi‑tenant logic is required.
-21. As a **TA**, I want a rejected time-card to return to draft, so that I can fix it and resubmit it without starting over.
-22. As a **Faculty** member, I want to enter a rejection reason when I reject a time-card, so that the TA knows what to fix.
+19. As an **Administrator**, I want the system scoped to the Pamplin School of Business only, so that no multi‑tenant logic is required.
+20. As a **TA**, I want a rejected time-card to return to draft, so that I can fix it and resubmit it without starting over.
+21. As a **Faculty** member, I want to enter a rejection reason when I reject a time-card, so that the TA knows what to fix.
 
 *(The list continues to cover every CRUD endpoint, validation rule, UI page, and permission scenario derived from the agreed decisions.)*
 
 ## Implementation Decisions
 - **Data Model**
   - Add `approved_by`, `rejected_by`, `approved_at`, `rejected_at`, `canceled_at`, and `canceled_by` columns to `time_cards`.
-  - Add `deleted_at` (soft‑delete) to all core tables (`users`, `courses`, `assignments`, `time_cards`).
+  - Add `deleted_at` (soft‑delete) to all core tables (`users`, `courses`, `time_cards`).
   - Use `approved_by` / `rejected_by` instead of a generic `admin_id` to track distinct actions.
   - Add `rejection_reason` (TEXT) to `time_cards` so Faculty can explain what the TA needs to fix.
 - **Authentication**
@@ -53,7 +52,6 @@ Provide a web application that lets TAs submit, edit, and cancel **draft** time�
   - Unique, valid email for users.
   - `TimeCard.hours` must be a positive decimal ≤ 24.
   - `TimeCard.date` cannot be in the future.
-  - `Assignment.due_date` must be after its `created_at`.
   - All foreign‑key references must exist.
 - **MySQL Settings**
   - Engine: InnoDB, Charset: `utf8mb4`.
@@ -61,7 +59,7 @@ Provide a web application that lets TAs submit, edit, and cancel **draft** time�
 - **API Contracts**
   - RESTful endpoints under `/api/v1/` for each CRUD entity, returning JSON with explicit `created_at`, `updated_at`, and the new timestamp fields where applicable.
 - **UI Pages**
-  - Dashboard, Time‑card list & submission form, Course catalog & enrollment management, Assignment list per course, Admin panel for user & role management.
+  - Dashboard, Time‑card list & submission form, Course catalog & enrollment management, Admin panel for user & role management.
 - **Testing Hooks (Seams)**
   - Highest‑level seams: Flask view functions (request/response), service‑layer functions handling business rules, and the notification dispatcher.
   - No new seams required; existing Flask route decorators and service‑layer utilities will be used.
