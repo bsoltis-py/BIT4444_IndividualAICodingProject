@@ -28,6 +28,7 @@ Provide a web application that lets TAs submit, edit, and cancel **draft** time�
 19. As an **Administrator**, I want each assignment linked to a course, so that the UI can show assignments for each course.
 20. As an **Administrator**, I want the system scoped to the Pamplin School of Business only, so that no multi‑tenant logic is required.
 21. As a **TA**, I want a rejected time-card to return to draft, so that I can fix it and resubmit it without starting over.
+22. As a **Faculty** member, I want to enter a rejection reason when I reject a time-card, so that the TA knows what to fix.
 
 *(The list continues to cover every CRUD endpoint, validation rule, UI page, and permission scenario derived from the agreed decisions.)*
 
@@ -36,6 +37,7 @@ Provide a web application that lets TAs submit, edit, and cancel **draft** time�
   - Add `approved_by`, `rejected_by`, `approved_at`, `rejected_at`, `canceled_at`, and `canceled_by` columns to `time_cards`.
   - Add `deleted_at` (soft‑delete) to all core tables (`users`, `courses`, `assignments`, `time_cards`).
   - Use `approved_by` / `rejected_by` instead of a generic `admin_id` to track distinct actions.
+  - Add `rejection_reason` (TEXT) to `time_cards` so Faculty can explain what the TA needs to fix.
 - **Authentication**
   - Implement local username/password login (bcrypt‑hashed passwords stored in `users.password_hash`).
 - **Role‑Based Access Control**
