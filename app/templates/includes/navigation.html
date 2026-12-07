@@ -249,7 +249,7 @@
 										<div class="dropdown-divider"></div>
 										<a class="dropdown-item" href="#">Account Setting</a>
 										<div class="dropdown-divider"></div>
-										<a class="dropdown-item" href="/login.html">Logout</a>
+										{% if session.get('user_id') %}<a class="dropdown-item" href="/api/logout">Logout</a>{% else %}<a class="dropdown-item" href="/login">Login</a>{% endif %}
 									</li>
 								</div>
 							</ul>

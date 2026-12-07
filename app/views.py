@@ -60,8 +60,10 @@ def api_login():
     user = cur.fetchone()
     cur.close()
     # Ensure the account is not soft‑deleted (deleted_at should be NULL)
-    if user and user.get('deleted_at') is not None:
-        return jsonify({'error': 'Invalid credentials'}), 401
+    if user:
+        deleted_at = user['deleted_at'] if isinstance(user, dict) else user['deleted_at']
+        if deleted_at is not None:
+            return jsonify({'error': 'Invalid credentials'}), 401
     if user and bcrypt.checkpw(password.encode('utf-8'), user['password_hash'].encode('utf-8')):
         session['user_id'] = user['id']
         session['role'] = user['role']
@@ -73,6 +75,41 @@ def api_login():
 def api_logout():
     session.clear()
     return jsonify({'message': 'Logged out'})
+
+# ---------------------------------------------------------------------------
+# Login page (HTML form)
+@app.route('/login', methods=['GET', 'POST'])
+def login_page():
+    if request.method == 'GET':
+        return render_template('login.html')
+    # POST handling – authenticate and redirect
+    # Accept form data or JSON payload
+    data = request.form
+    if not data:
+        # Fallback to JSON if form is empty
+        data = request.get_json(silent=True) or {}
+    username = data.get('username')
+    password = data.get('password')
+    if not username or not password:
+        error = 'Username and password required'
+        return render_template('login.html', error=error), 400
+    db = get_db()
+    cur = db.cursor()
+    sql = 'SELECT id, password_hash, role, deleted_at FROM users WHERE username=%s AND deleted_at IS NULL'
+    if isinstance(db, sqlite3.Connection):
+        sql = sql.replace('%s', '?')
+    cur.execute(sql, (username,))
+    user = cur.fetchone()
+    cur.close()
+    if user and bcrypt.checkpw(password.encode('utf-8'), user['password_hash'].encode('utf-8')):
+        session['user_id'] = user['id']
+        session['role'] = user['role']
+        # Redirect admins to admin UI, others to home
+        if user['role'] == ROLE_ADMIN:
+            return redirect('/admin')
+        return redirect('/')
+    error = 'Invalid credentials'
+    return render_template('login.html', error=error), 401
 
 # User CRUD endpoints (admin only)
 @app.route('/api/users', methods=['GET'])
@@ -150,6 +187,11 @@ def api_delete_user(user_id):
 
 # Admin UI grid
 @app.route('/admin')
-@role_required(ROLE_ADMIN)
 def admin_page():
+    # Redirect unauthenticated users to login page
+    if 'user_id' not in session:
+        return redirect('/login')
+    # Only admins may access the admin UI
+    if session.get('role') != ROLE_ADMIN:
+        return redirect('/')
     return render_template('admin.html')

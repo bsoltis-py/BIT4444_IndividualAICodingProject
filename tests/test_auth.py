@@ -47,6 +47,49 @@ def test_user_crud_admin(client):
 
 
 def test_user_access_non_admin(client):
+    # Existing test ensures general access patterns remain valid.
+    # Verify admin UI requires authentication and proper redirects.
+    resp = client.get('/admin')
+    assert resp.status_code == 302
+    assert resp.headers['Location'].endswith('/login')
+
+    # Admin login via web form redirects to /admin
+    login_resp = client.post('/login', data={'username': 'admin', 'password': 'admin123'})
+    assert login_resp.status_code == 302
+    assert login_resp.headers['Location'].endswith('/admin')
+
+    # Bad credentials via web form shows error message
+    bad_resp = client.post('/login', data={'username': 'admin', 'password': 'wrongpw'})
+    assert bad_resp.status_code == 401
+    assert b'Invalid credentials' in bad_resp.data
+
+    # GET login page displays form
+    get_resp = client.get('/login')
+    assert get_resp.status_code == 200
+    assert b'<form' in get_resp.data
+
+# New login page tests
+
+def test_login_page_get_shows_form(client):
+    resp = client.get('/login')
+    assert resp.status_code == 200
+    assert b'<form' in resp.data
+
+def test_login_page_bad_credentials_shows_error(client):
+    resp = client.post('/login', data={'username': 'admin', 'password': 'wrongpw'})
+    assert resp.status_code == 401
+    assert b'Invalid credentials' in resp.data
+
+def test_login_page_admin_redirects_to_admin(client):
+    resp = client.post('/login', data={'username': 'admin', 'password': 'admin123'})
+    assert resp.status_code == 302
+    assert resp.headers['Location'].endswith('/admin')
+
+def test_admin_requires_login_redirects(client):
+    resp = client.get('/admin')
+    assert resp.status_code == 302
+    assert resp.headers['Location'].endswith('/login')
+
     # Create a normal student user directly via DB (skip login)
     # Attempt to access admin endpoint without admin role
     login_resp = client.post('/api/login', json={'username': 'admin', 'password': 'admin123'})
