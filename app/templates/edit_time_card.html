@@ -1,0 +1,31 @@
+{% extends 'layouts/base.html' %}
+{% block title %}Edit Time Card{% endblock %}
+
+{% block content %}
+<h2>Edit Time Card</h2>
+{% if messages %}
+  <ul class="flashes">
+    {% for category, msg in messages %}<li class="{{ category }}">{{ msg }}</li>{% endfor %}
+  </ul>
+{% endif %}
+<form action="{{ url_for('edit_time_card_page', card_id=card.id) }}" method="post">
+  <div class="mb-3">
+    <label for="course_id" class="form-label">Course</label>
+    <select name="course_id" class="form-select" required>
+      {% for c in courses %}
+        <option value="{{ c.id }}" {% if c.id == card.course_id %}selected{% endif %}>{{ c.name }} ({{ c.code }})</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="mb-3">
+    <label for="date" class="form-label">Date</label>
+    <input type="date" name="date" class="form-control" value="{{ card.date }}" required />
+  </div>
+  <div class="mb-3">
+    <label for="hours" class="form-label">Hours</label>
+    <input type="number" step="0.01" name="hours" class="form-control" value="{{ card.hours }}" required />
+  </div>
+  <button type="submit" class="btn btn-primary">Save</button>
+  <a href="{{ url_for('ta_time_cards_page') }}" class="btn btn-secondary">Cancel</a>
+</form>
+{% endblock %}

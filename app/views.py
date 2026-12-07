@@ -107,18 +107,167 @@ def login_page():
         # Redirect admins to admin UI, others to home
         if user['role'] == ROLE_ADMIN:
             return redirect('/admin')
-        return redirect('/')
+        # TA users land on their time cards page
+        return redirect('/time_cards')
     error = 'Invalid credentials'
     return render_template('login.html', error=error), 401
 
 # ---------------------------------------------------------------------------
 # Time Card CRUD endpoints (TA access)
 from datetime import date, datetime
+from flask import get_flashed_messages, flash
+
+# ---------------------------------------------------------------------------
+# TA Time Card UI pages
+
+@app.route('/time_cards', methods=['GET', 'POST'])
+@login_required
+def ta_time_cards_page():
+    user_id = session.get('user_id')
+    db = get_db()
+    cur = db.cursor()
+    if request.method == 'POST':
+        # Handle creation from the form
+        course_id = request.form.get('course_id')
+        card_date = request.form.get('date')
+        hours = request.form.get('hours')
+        # Validation
+        if not course_id or not card_date or not hours:
+            flash('All fields are required', 'error')
+        else:
+            try:
+                datetime.strptime(card_date, '%Y-%m-%d')
+                hrs = float(hours)
+                if hrs < 0 or hrs > 24:
+                    raise ValueError
+            except Exception:
+                flash('Invalid date or hours', 'error')
+            else:
+                sql_ins = 'INSERT INTO time_cards (user_id, course_id, date, hours, status) VALUES (%s, %s, %s, %s, %s)'
+                if isinstance(db, sqlite3.Connection):
+                    sql_ins = sql_ins.replace('%s', '?')
+                cur.execute(sql_ins, (user_id, course_id, card_date, hrs, 'draft'))
+                db.commit()
+                flash('Time card created', 'success')
+        # After handling POST, fall through to re-query data
+    # Get cards with course name
+    sql = '''SELECT tc.id, tc.course_id, c.name AS course_name, tc.date, tc.hours, tc.status
+             FROM time_cards tc JOIN courses c ON tc.course_id = c.id
+             WHERE tc.user_id=%s AND tc.deleted_at IS NULL''' 
+    if isinstance(db, sqlite3.Connection):
+        sql = sql.replace('%s', '?')
+    cur.execute(sql, (user_id,))
+    rows = cur.fetchall()
+    cards = [dict(row) for row in rows]
+    # Get course list for dropdown
+    cur.execute('SELECT id, name, code FROM courses WHERE deleted_at IS NULL')
+    courses = [dict(r) for r in cur.fetchall()]
+    cur.close()
+    messages = get_flashed_messages()
+    return render_template('time_cards.html', cards=cards, courses=courses, messages=messages)
+
+@app.route('/time_cards/<int:card_id>/edit', methods=['GET', 'POST'])
+@login_required
+def edit_time_card_page(card_id):
+    user_id = session.get('user_id')
+    db = get_db()
+    cur = db.cursor()
+    # Verify ownership and draft status
+    sql_check = 'SELECT * FROM time_cards WHERE id=%s AND user_id=%s AND status=%s AND deleted_at IS NULL'
+    if isinstance(db, sqlite3.Connection):
+        sql_check = sql_check.replace('%s', '?')
+    cur.execute(sql_check, (card_id, user_id, 'draft'))
+    card = cur.fetchone()
+    if not card:
+        cur.close()
+        flash('Time card not found or cannot be edited', 'error')
+        return redirect('/time_cards')
+    if request.method == 'GET':
+        # Load courses for dropdown
+        cur.execute('SELECT id, name, code FROM courses WHERE deleted_at IS NULL')
+        courses = [dict(r) for r in cur.fetchall()]
+        cur.close()
+        messages = get_flashed_messages(with_categories=True)
+        return render_template('edit_time_card.html', card=dict(card), courses=courses, messages=messages)
+    # POST handling – update
+    data = request.form
+    # Validation similar to API
+    fields = []
+    params = []
+    if 'course_id' in data and data['course_id']:
+        fields.append('course_id=%s')
+        params.append(data['course_id'])
+    if 'date' in data and data['date']:
+        try:
+            datetime.strptime(data['date'], '%Y-%m-%d')
+        except ValueError:
+            flash('Invalid date format', 'error')
+            cur.close()
+            return redirect(f'/time_cards/{card_id}/edit')
+        fields.append('date=%s')
+        params.append(data['date'])
+    if 'hours' in data and data['hours']:
+        try:
+            hrs = float(data['hours'])
+        except ValueError:
+            flash('Hours must be a number', 'error')
+            cur.close()
+            return redirect(f'/time_cards/{card_id}/edit')
+        if hrs < 0 or hrs > 24:
+            flash('Hours must be between 0 and 24', 'error')
+            cur.close()
+            return redirect(f'/time_cards/{card_id}/edit')
+        fields.append('hours=%s')
+        params.append(hrs)
+    if not fields:
+        flash('No changes provided', 'error')
+        cur.close()
+        return redirect(f'/time_cards/{card_id}/edit')
+    params.append(card_id)
+    sql_update = f"UPDATE time_cards SET {', '.join(fields)} WHERE id=%s"
+    if isinstance(db, sqlite3.Connection):
+        sql_update = sql_update.replace('%s', '?')
+    cur.execute(sql_update, tuple(params))
+    db.commit()
+    cur.close()
+    flash('Time card updated', 'success')
+    return redirect('/time_cards')
+
+# Cancel (soft‑delete) via POST from UI
+@app.route('/time_cards/<int:card_id>/cancel', methods=['POST'])
+@login_required
+def cancel_time_card(card_id):
+    user_id = session.get('user_id')
+    db = get_db()
+    cur = db.cursor()
+    sql_check = 'SELECT user_id FROM time_cards WHERE id=%s AND deleted_at IS NULL'
+    if isinstance(db, sqlite3.Connection):
+        sql_check = sql_check.replace('%s', '?')
+    cur.execute(sql_check, (card_id,))
+    row = cur.fetchone()
+    if not row:
+        cur.close()
+        flash('Time card not found', 'error')
+        return redirect('/time_cards')
+    if row['user_id'] != user_id:
+        cur.close()
+        flash('Permission denied', 'error')
+        return redirect('/time_cards')
+    sql_del = 'UPDATE time_cards SET deleted_at = CURRENT_TIMESTAMP WHERE id=%s'
+    if isinstance(db, sqlite3.Connection):
+        sql_del = sql_del.replace('%s', '?')
+    cur.execute(sql_del, (card_id,))
+    db.commit()
+    cur.close()
+    flash('Time card cancelled', 'success')
+    return redirect('/time_cards')
+
 
 @app.route('/api/time_cards', methods=['POST'])
 @login_required
 def api_create_time_card():
-    data = request.get_json()
+    # Accept JSON or form data
+    data = request.get_json(silent=True) or request.form
     user_id = session.get('user_id')
     course_id = data.get('course_id')
     card_date_str = data.get('date')
