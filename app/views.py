@@ -418,6 +418,125 @@ def api_delete_time_card(card_id):
     cur.close()
     return jsonify({'message': 'Time card cancelled'}), 200
 
+# ---------------------------------------------------------------------------
+# Review workflow routes (Faculty/TA_MANAGER)
+
+# TA submit own draft time card
+@app.route('/api/time_cards/<int:card_id>/submit', methods=['POST'])
+@login_required
+def api_submit_time_card(card_id):
+    user_id = session.get('user_id')
+    db = get_db()
+    cur = db.cursor()
+    sql_check = 'SELECT status FROM time_cards WHERE id=%s AND user_id=%s AND deleted_at IS NULL'
+    if isinstance(db, sqlite3.Connection):
+        sql_check = sql_check.replace('%s', '?')
+    cur.execute(sql_check, (card_id, user_id))
+    row = cur.fetchone()
+    if not row:
+        cur.close()
+        return jsonify({'error': 'Time card not found'}), 404
+    if row['status'] != 'draft':
+        cur.close()
+        return jsonify({'error': 'Only draft cards can be submitted'}), 400
+    sql_update = 'UPDATE time_cards SET status=%s, submitted_by=%s, submitted_at=CURRENT_TIMESTAMP WHERE id=%s'
+    if isinstance(db, sqlite3.Connection):
+        sql_update = sql_update.replace('%s', '?')
+    cur.execute(sql_update, ('submitted', user_id, card_id))
+    db.commit()
+    cur.close()
+    return jsonify({'message': 'Time card submitted'}), 200
+
+# Faculty list all submitted cards
+@app.route('/api/review_time_cards', methods=['GET'])
+@login_required
+@role_required(ROLE_MANAGER)
+def api_list_submitted_cards():
+    db = get_db()
+    cur = db.cursor()
+    sql = 'SELECT * FROM time_cards WHERE status=%s AND deleted_at IS NULL'
+    if isinstance(db, sqlite3.Connection):
+        sql = sql.replace('%s', '?')
+    cur.execute(sql, ('submitted',))
+    rows = cur.fetchall()
+    cards = [dict(row) for row in rows]
+    cur.close()
+    return jsonify(cards)
+
+# Faculty approve submitted card
+@app.route('/api/time_cards/<int:card_id>/approve', methods=['POST'])
+@login_required
+@role_required(ROLE_MANAGER)
+def api_approve_time_card(card_id):
+    db = get_db()
+    cur = db.cursor()
+    sql_check = 'SELECT status FROM time_cards WHERE id=%s AND status=%s AND deleted_at IS NULL'
+    if isinstance(db, sqlite3.Connection):
+        sql_check = sql_check.replace('%s', '?')
+    cur.execute(sql_check, (card_id, 'submitted'))
+    row = cur.fetchone()
+    if not row:
+        cur.close()
+        return jsonify({'error': 'Submitted time card not found'}), 404
+    sql_update = 'UPDATE time_cards SET status=%s, approved_by=%s, approved_at=CURRENT_TIMESTAMP WHERE id=%s'
+    if isinstance(db, sqlite3.Connection):
+        sql_update = sql_update.replace('%s', '?')
+    cur.execute(sql_update, ('approved', session.get('user_id'), card_id))
+    db.commit()
+    cur.close()
+    return jsonify({'message': 'Time card approved'}), 200
+
+# Faculty reject submitted card with reason
+@app.route('/api/time_cards/<int:card_id>/reject', methods=['POST'])
+@login_required
+@role_required(ROLE_MANAGER)
+def api_reject_time_card(card_id):
+    data = request.get_json(silent=True) or {}
+    reason = data.get('rejection_reason')
+    if not reason:
+        return jsonify({'error': 'rejection_reason required'}), 400
+    db = get_db()
+    cur = db.cursor()
+    sql_check = 'SELECT status FROM time_cards WHERE id=%s AND status=%s AND deleted_at IS NULL'
+    if isinstance(db, sqlite3.Connection):
+        sql_check = sql_check.replace('%s', '?')
+    cur.execute(sql_check, (card_id, 'submitted'))
+    row = cur.fetchone()
+    if not row:
+        cur.close()
+        return jsonify({'error': 'Submitted time card not found'}), 404
+    sql_update = '''UPDATE time_cards SET status=%s, rejected_by=%s, rejected_at=CURRENT_TIMESTAMP,
+                    rejection_reason=%s, approved_by=NULL, approved_at=NULL WHERE id=%s'''
+    if isinstance(db, sqlite3.Connection):
+        sql_update = sql_update.replace('%s', '?')
+    cur.execute(sql_update, ('draft', session.get('user_id'), reason, card_id))
+    db.commit()
+    cur.close()
+    return jsonify({'message': 'Time card rejected'}), 200
+
+# Faculty cancel a submitted card
+@app.route('/api/time_cards/<int:card_id>/cancel_review', methods=['POST'])
+@login_required
+@role_required(ROLE_MANAGER)
+def api_cancel_submitted_card(card_id):
+    db = get_db()
+    cur = db.cursor()
+    sql_check = 'SELECT status FROM time_cards WHERE id=%s AND status=%s AND deleted_at IS NULL'
+    if isinstance(db, sqlite3.Connection):
+        sql_check = sql_check.replace('%s', '?')
+    cur.execute(sql_check, (card_id, 'submitted'))
+    row = cur.fetchone()
+    if not row:
+        cur.close()
+        return jsonify({'error': 'Submitted time card not found'}), 404
+    sql_update = 'UPDATE time_cards SET status=%s, cancelled_by=%s, cancelled_at=CURRENT_TIMESTAMP WHERE id=%s'
+    if isinstance(db, sqlite3.Connection):
+        sql_update = sql_update.replace('%s', '?')
+    cur.execute(sql_update, ('cancelled', session.get('user_id'), card_id))
+    db.commit()
+    cur.close()
+    return jsonify({'message': 'Time card cancelled by faculty'}), 200
+
 # User CRUD endpoints (admin only)
 @app.route('/api/users', methods=['GET'])
 @role_required(ROLE_ADMIN)
