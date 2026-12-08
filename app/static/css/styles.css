@@ -11101,3 +11101,136 @@ p {
 .page-content .form-label {
   margin-bottom: 0.4rem;
 }
+
+:root {
+  --bs-primary: #526b8b;
+  --bs-primary-rgb: 82, 107, 139;
+  --bs-link-color: #526b8b;
+  --bs-link-hover-color: #3e536f;
+  --bs-body-color: #263244;
+  --bs-body-bg: #f3f5f8;
+  --bs-body-font-size: 1.0625rem;
+}
+
+body {
+  padding-top: 4.5rem;
+  color: #263244;
+  background-color: #f3f5f8;
+  background-image: none;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 1.0625rem;
+}
+
+.page-section {
+  margin-top: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.page-content.container {
+  width: 90%;
+  max-width: 1200px;
+  padding-top: 1rem;
+  padding-bottom: 1rem;
+}
+
+.page-content .card {
+  background-color: #fff;
+  border: 1px solid #e3e8ef;
+  border-radius: 0.85rem;
+  box-shadow: 0 0.5rem 1.5rem rgba(35, 48, 65, 0.08) !important;
+}
+
+.page-content .table > :not(caption) > * > * {
+  padding: 0.85rem 0.75rem;
+}
+
+.time-card-table td:nth-child(2),
+.review-table td:nth-child(3),
+.audit-cards-table td:nth-child(4) {
+  white-space: nowrap;
+}
+
+#mainNav {
+  min-height: 4.5rem;
+  padding: 0.65rem 0;
+  background-color: #526b8b;
+  box-shadow: 0 0.15rem 0.75rem rgba(35, 48, 65, 0.16);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+#mainNav .container {
+  position: relative;
+}
+
+#mainNav .navbar-brand,
+#mainNav .navbar-nav .nav-item .nav-link {
+  color: #fff;
+}
+
+#mainNav .navbar-brand {
+  font-size: 1.2rem;
+  letter-spacing: 0;
+}
+
+#mainNav .navbar-nav .nav-item .nav-link {
+  padding: 0.65rem 0.8rem;
+  font-size: 0.98rem;
+  font-weight: 500;
+}
+
+#mainNav .navbar-nav .nav-item .nav-link:hover,
+#mainNav .navbar-nav .nav-item .nav-link:focus {
+  color: #e4ebf3;
+}
+
+#mainNav .navbar-toggler {
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+@media (max-width: 991.98px) {
+  #mainNav .navbar-collapse {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    padding: 0.5rem 1rem 1rem;
+    background-color: #526b8b;
+    box-shadow: 0 0.5rem 0.75rem rgba(35, 48, 65, 0.16);
+  }
+}
+
+.btn-primary {
+  --bs-btn-color: #fff;
+  --bs-btn-bg: #526b8b;
+  --bs-btn-border-color: #526b8b;
+  --bs-btn-hover-color: #fff;
+  --bs-btn-hover-bg: #405773;
+  --bs-btn-hover-border-color: #3c526e;
+  --bs-btn-focus-shadow-rgb: 82, 107, 139;
+  --bs-btn-active-color: #fff;
+  --bs-btn-active-bg: #3c526e;
+  --bs-btn-active-border-color: #394e68;
+  --bs-btn-disabled-color: #fff;
+  --bs-btn-disabled-bg: #526b8b;
+  --bs-btn-disabled-border-color: #526b8b;
+}
+
+.footer {
+  color: #657184;
+  background-color: #f3f5f8;
+}
+
+.toast-container {
+  top: 4.75rem !important;
+  z-index: 1090;
+}
+
+.toast {
+  border: 1px solid #e3e8ef;
+  box-shadow: 0 0.5rem 1.5rem rgba(35, 48, 65, 0.14);
+}
+
+.toast-header {
+  color: #263244;
+  background-color: #f7f9fb;
+}

@@ -1,37 +1,23 @@
 {% extends "layouts/base.html" %}
 
-{% block title %} My Store - Home {% endblock title %} 
-
-<!-- Specific Page CSS goes HERE  -->
-{% block stylesheets %}{% endblock stylesheets %}
+{% block title %}TA Time Cards{% endblock title %}
 
 {% block content %}
-            <div class="container">
-                <div class="intro">
-                    <img class="intro-img img-fluid mb-3 mb-lg-0 rounded" src="/static/img/intro.jpg" alt="..." />
-                    <div class="intro-text left-0 text-center bg-faded p-5 rounded">
-                        <h2 class="section-heading mb-4">
-                            <span class="section-heading-upper">Fresh Coffee</span>
-                            <span class="section-heading-lower">Worth Drinking</span>
-                        </h2>
-                        <p class="mb-3">Every cup of our quality artisan coffee starts with locally sourced, hand picked ingredients. Once you try it, our coffee will be a blissful addition to your everyday morning routine - we guarantee it!</p>
-                        <div class="intro-button mx-auto"><a class="btn btn-primary btn-xl" href="#!">Visit Us Today!</a></div>
-                    </div>
-                </div>
-            </div>
-        </section>
-        <section class="page-section cta">
-            <div class="container">
-                <div class="row">
-                    <div class="col-xl-9 mx-auto">
-                        <div class="cta-inner bg-faded text-center rounded">
-                            <h2 class="section-heading mb-4">
-                                <span class="section-heading-upper">Our Promise</span>
-                                <span class="section-heading-lower">To You</span>
-                            </h2>
-                            <p class="mb-0">When you walk into our shop to start your day, we are dedicated to providing you with friendly service, a welcoming atmosphere, and above all else, excellent products made with the highest quality ingredients. If you are not satisfied, please let us know and we will do whatever we can to make things right!</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
+<div class="container page-content">
+  <div class="card shadow-sm border-0">
+    <div class="card-body p-4 p-lg-5 text-center">
+      <h1 class="mb-3">Welcome to TA Time Cards</h1>
+      <p class="mb-4">Track and review teaching assistant time cards in one place.</p>
+      {% if session.get('role') == 'ADMIN' %}
+        <a class="btn btn-primary" href="/admin">Users</a>
+      {% elif session.get('role') == 'TA_MANAGER' %}
+        <a class="btn btn-primary" href="{{ url_for('review_time_cards_page') }}">Review Time Cards</a>
+      {% elif session.get('role') == 'TA_STUDENT' %}
+        <a class="btn btn-primary" href="/time_cards">My Time Cards</a>
+      {% else %}
+        <a class="btn btn-primary" href="{{ url_for('login_page') }}">Login</a>
+      {% endif %}
+    </div>
+  </div>
+</div>
 {% endblock content %}
