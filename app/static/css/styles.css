@@ -11027,3 +11027,77 @@ p {
 .address strong {
   font-size: 1.2rem;
 }
+
+.page-content {
+  max-width: 1180px;
+  padding-top: 1rem;
+  padding-bottom: 1rem;
+}
+
+.page-content .card {
+  border-radius: 0.75rem;
+}
+
+.page-content .table {
+  margin-bottom: 0;
+}
+
+.page-content .table th {
+  white-space: nowrap;
+}
+
+.time-card-table th:first-child {
+  min-width: 12rem;
+}
+
+.time-card-table th:nth-child(2),
+.time-card-table th:nth-child(3),
+.review-table th:nth-child(3),
+.review-table th:nth-child(4),
+.course-table th:first-child {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.review-table th:nth-child(2) {
+  min-width: 12rem;
+}
+
+.review-table th:last-child {
+  min-width: 18rem;
+}
+
+.course-table th:nth-child(2) {
+  min-width: 16rem;
+}
+
+.users-table th:nth-child(2),
+.users-table th:nth-child(4) {
+  min-width: 12rem;
+}
+
+.audit-activity-table th:first-child {
+  min-width: 11rem;
+}
+
+.audit-activity-table th:last-child {
+  min-width: 18rem;
+}
+
+.audit-activity-table pre {
+  max-width: 28rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.audit-cards-table th {
+  min-width: 8rem;
+}
+
+.audit-cards-table th:first-child {
+  min-width: 9rem;
+}
+
+.page-content .form-label {
+  margin-bottom: 0.4rem;
+}

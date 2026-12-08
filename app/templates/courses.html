@@ -1,22 +1,36 @@
 {% extends "layouts/base.html" %}
 
 {% block content %}
-<h2>Course Management</h2>
+<div class="container page-content">
+  <div class="card shadow-sm border-0">
+    <div class="card-body p-4 p-lg-5">
+      <h2 class="mb-4">Course Management</h2>
 
-<!-- Create Course Form -->
-<form id="create-course-form">
-  <label>Name: <input type="text" id="course-name" required></label>
-  <label>Code: <input type="text" id="course-code" required></label>
-  <button type="submit">Create Course</button>
-  <span id="create-error" style="color:red;"></span>
-</form>
-<br>
-<table id="courses-table" border="1">
-  <thead>
-    <tr><th>ID</th><th>Name</th><th>Code</th><th>Actions</th></tr>
-  </thead>
-  <tbody></tbody>
-</table>
+      <!-- Create Course Form -->
+      <form id="create-course-form" class="row g-3 mb-4">
+        <div class="col-md-5">
+          <label for="course-name" class="form-label">Name:</label>
+          <input type="text" id="course-name" class="form-control" required>
+        </div>
+        <div class="col-md-4">
+          <label for="course-code" class="form-label">Code:</label>
+          <input type="text" id="course-code" class="form-control" required>
+        </div>
+        <div class="col-md-3 d-flex align-items-end">
+          <button type="submit" class="btn btn-primary">Create Course</button>
+        </div>
+        <div class="col-12"><span id="create-error" class="text-danger"></span></div>
+      </form>
+      <div class="table-responsive">
+        <table id="courses-table" class="table table-striped align-middle course-table">
+          <thead>
+            <tr><th>ID</th><th>Name</th><th>Code</th><th>Actions</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
 <script>
 async function loadCourses() {
   const resp = await fetch('/api/courses');
@@ -29,8 +43,8 @@ async function loadCourses() {
     tr.dataset.id = c.id;
     tr.innerHTML = `<td>${c.id}</td><td>${c.name}</td><td>${c.code}</td>` +
       `<td>` +
-        `<button onclick="editCourse(${c.id}, '${c.name}', '${c.code}')">Edit</button>` +
-        `<button onclick="deleteCourse(${c.id})">Delete</button>` +
+        `<button class="btn btn-sm btn-warning me-1" onclick="editCourse(${c.id}, '${c.name}', '${c.code}')">Edit</button>` +
+        `<button class="btn btn-sm btn-danger" onclick="deleteCourse(${c.id})">Delete</button>` +
       `</td>`;
     tbody.appendChild(tr);
   });
@@ -89,4 +103,5 @@ async function deleteCourse(id) {
 
 loadCourses();
 </script>
+</div>
 {% endblock %}

@@ -2,14 +2,16 @@
 {% block title %}Audit Dashboard{% endblock %}
 
 {% block content %}
-<div class="container">
-  <h2>Audit &amp; Time Card Dashboard</h2>
-  {% for category, message in messages %}
-    <div class="alert alert-{{ 'danger' if category == 'error' else 'success' }}" role="alert">{{ message }}</div>
-  {% endfor %}
+<div class="container page-content">
+  <div class="card shadow-sm border-0">
+    <div class="card-body p-4 p-lg-5">
+      <h2 class="mb-4">Audit &amp; Time Card Dashboard</h2>
+      {% for category, message in messages %}
+        <div class="alert alert-{{ 'danger' if category == 'error' else 'success' }}" role="alert">{{ message }}</div>
+      {% endfor %}
 
-  <h3>Audit Activity</h3>
-  <form method="get" action="{{ url_for('admin_audit_page') }}" class="row g-3 mb-4">
+      <h3>Audit Activity</h3>
+      <form method="get" action="{{ url_for('admin_audit_page') }}" class="row g-3 mb-4">
     <div class="col-md-3">
       <label for="entity_type" class="form-label">Entity type</label>
       <select id="entity_type" name="entity_type" class="form-select">
@@ -42,10 +44,10 @@
       <button type="submit" class="btn btn-primary">Filter</button>
       <a href="{{ url_for('admin_audit_page') }}" class="btn btn-outline-secondary">Clear</a>
     </div>
-  </form>
+      </form>
 
-  <div class="table-responsive mb-5">
-    <table class="table table-striped">
+      <div class="table-responsive mb-5">
+    <table class="table table-striped align-middle audit-activity-table">
       <thead>
         <tr><th>Timestamp</th><th>Entity</th><th>Record</th><th>Action</th><th>Actor</th><th>Details</th></tr>
       </thead>
@@ -69,12 +71,12 @@
         {% endfor %}
       </tbody>
     </table>
-  </div>
+      </div>
 
-  <h3>Joined Time Cards</h3>
-  <p>Includes soft-deleted cards and related users and courses so the full workflow remains auditable.</p>
-  <div class="table-responsive">
-    <table class="table table-striped">
+      <h3>Joined Time Cards</h3>
+      <p>Includes soft-deleted cards and related users and courses so the full workflow remains auditable.</p>
+      <div class="table-responsive">
+    <table class="table table-striped align-middle audit-cards-table">
       <thead>
         <tr>
           <th>Card</th><th>TA</th><th>Course</th><th>Work date</th><th>Hours</th><th>Status</th>
@@ -90,7 +92,7 @@
             <td>{{ card.course_name or 'Unknown' }}{% if card.course_code %} ({{ card.course_code }}){% endif %}</td>
             <td>{{ card.date }}</td>
             <td>{{ card.hours }}</td>
-            <td>{{ card.status }}</td>
+            <td><span class="badge {% if card.status == 'draft' %}text-bg-secondary{% elif card.status == 'submitted' %}text-bg-primary{% elif card.status == 'approved' %}text-bg-success{% elif card.status == 'cancelled' %}text-bg-danger{% else %}text-bg-light{% endif %}">{{ card.status }}</span></td>
             <td>{{ card.submitted_by_username or 'N/A' }}<br>{{ card.submitted_at or 'N/A' }}</td>
             <td>{{ card.approved_by_username or 'N/A' }}<br>{{ card.approved_at or 'N/A' }}</td>
             <td>
@@ -109,6 +111,8 @@
         {% endfor %}
       </tbody>
     </table>
+      </div>
+    </div>
   </div>
 </div>
 {% endblock %}
