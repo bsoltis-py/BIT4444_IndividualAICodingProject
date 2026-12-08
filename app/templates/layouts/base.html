@@ -35,12 +35,27 @@
                         <li class="nav-item px-lg-4"><a class="nav-link text-uppercase" href="store">Store</a></li>
 						<li class="nav-item px-lg-4"><a class="nav-link text-uppercase" href="userregistration">Register</a></li>
 						{% if session.get('role') == 'ADMIN' %}<li class="nav-item px-lg-4"><a class="nav-link text-uppercase" href="/admin/courses">Courses</a></li>{% endif %}
+						{% if session.get('role') == 'ADMIN' %}<li class="nav-item px-lg-4"><a class="nav-link text-uppercase" href="{{ url_for('admin_notification_templates_page') }}">Notifications</a></li>{% endif %}
                         {% if session.get('role') in ["TA_STUDENT", "TA_MANAGER"] %}<li class="nav-item px-lg-4"><a class="nav-link text-uppercase" href="/time_cards">My Time Cards</a></li>{% endif %}
 						{% if session.get('role') == 'TA_MANAGER' %}<li class="nav-item px-lg-4"><a class="nav-link text-uppercase" href="{{ url_for('review_time_cards_page') }}">Review Time Cards</a></li>{% endif %}
+						{% if session.get('user_id') %}<li class="nav-item px-lg-4"><a class="nav-link text-uppercase" href="{{ url_for('logout_page') }}">Logout</a></li>{% else %}<li class="nav-item px-lg-4"><a class="nav-link text-uppercase" href="{{ url_for('login_page') }}">Login</a></li>{% endif %}
                     </ul>
                 </div>
             </div>
         </nav>
+        {% if toast_notifications %}
+        <div class="toast-container position-fixed top-0 end-0 p-3" aria-live="polite" aria-atomic="true">
+            {% for notification in toast_notifications %}
+            <div class="toast" role="status" data-bs-autohide="true" data-bs-delay="7000">
+                <div class="toast-header">
+                    <strong class="me-auto">{{ notification.title }}</strong>
+                    <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
+                </div>
+                <div class="toast-body">{{ notification.message }}</div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
         <section class="page-section clearfix">
 			
 			{% block content %}{% endblock content %}

@@ -1,0 +1,18 @@
+{% extends 'layouts/base.html' %}
+{% block title %}Email Notification Templates{% endblock %}
+
+{% block content %}
+<div class="container">
+  <h2>Email Notification Templates</h2>
+  <p>Email delivery is logged for review; no external email service is used.</p>
+  {% for template in templates %}
+    <article class="card mb-3">
+      <div class="card-body">
+        <h3 class="card-title">{{ template.name }}</h3>
+        <p><strong>Subject:</strong> {{ template.subject }}</p>
+        <p class="mb-0"><strong>Preview:</strong> {{ template.body }}</p>
+      </div>
+    </article>
+  {% endfor %}
+</div>
+{% endblock %}

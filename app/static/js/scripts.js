@@ -6,5 +6,12 @@
 // Highlights current date on contact page
 window.addEventListener('DOMContentLoaded', event => {
     const listHoursArray = document.body.querySelectorAll('.list-hours li');
-    listHoursArray[new Date().getDay()].classList.add(('today'));
+    const today = listHoursArray[new Date().getDay()];
+    if (today) {
+        today.classList.add('today');
+    }
+
+    document.querySelectorAll('.toast').forEach(toastElement => {
+        bootstrap.Toast.getOrCreateInstance(toastElement).show();
+    });
 })

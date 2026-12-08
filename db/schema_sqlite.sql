@@ -45,3 +45,34 @@ CREATE TABLE IF NOT EXISTS time_cards (
     FOREIGN KEY (rejected_by) REFERENCES users(id),
     FOREIGN KEY (cancelled_by) REFERENCES users(id)
 );
+
+CREATE TABLE IF NOT EXISTS email_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    recipient_user_id INTEGER NOT NULL,
+    time_card_id INTEGER NOT NULL,
+    event_type TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (recipient_user_id) REFERENCES users(id),
+    FOREIGN KEY (time_card_id) REFERENCES time_cards(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_email_log_recipient
+    ON email_log (recipient_user_id, created_at);
+
+CREATE TABLE IF NOT EXISTS in_app_notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    recipient_user_id INTEGER NOT NULL,
+    time_card_id INTEGER NOT NULL,
+    event_type TEXT NOT NULL,
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    read_at TIMESTAMP NULL DEFAULT NULL,
+    FOREIGN KEY (recipient_user_id) REFERENCES users(id),
+    FOREIGN KEY (time_card_id) REFERENCES time_cards(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_in_app_notifications_unread
+    ON in_app_notifications (recipient_user_id, read_at, id);

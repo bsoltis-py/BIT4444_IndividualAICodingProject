@@ -36,7 +36,7 @@ def get_db():
         conn = sqlite3.connect(':memory:')
         conn.row_factory = sqlite3.Row
         # Load schema
-        schema_path = Path(__file__).parent.parent / 'db' / 'schema.sql'
+        schema_path = Path(__file__).parent.parent / 'db' / 'schema_sqlite.sql'
         with open(schema_path) as f:
             conn.executescript(f.read())
         # Load seed data

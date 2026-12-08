@@ -11,10 +11,27 @@ import sqlite3
 
 # App modules
 from app import app, get_db
+from app.notifications import (
+    EMAIL_TEMPLATES,
+    get_and_mark_notifications_read,
+    record_time_card_notification,
+    render_email_template,
+)
 # Role constants
 ROLE_STUDENT = 'TA_STUDENT'
 ROLE_MANAGER = 'TA_MANAGER'
 ROLE_ADMIN = 'ADMIN'
+
+
+@app.context_processor
+def inject_toast_notifications():
+    user_id = session.get('user_id')
+    if user_id is None:
+        return {'toast_notifications': []}
+    return {
+        'toast_notifications': get_and_mark_notifications_read(get_db(), user_id)
+    }
+
 
 def login_required(f):
     def wrapper(*args, **kwargs):
@@ -75,6 +92,14 @@ def api_login():
 def api_logout():
     session.clear()
     return jsonify({'message': 'Logged out'})
+
+
+@app.route('/logout', methods=['GET', 'POST'])
+def logout_page():
+    session.clear()
+    flash('Logged out.', 'success')
+    return redirect(url_for('login_page'))
+
 
 # ---------------------------------------------------------------------------
 # Login page (HTML form)
@@ -217,6 +242,7 @@ def submit_time_card(card_id):
     cur.execute(sql, ('submitted', session['user_id'], card_id))
     db.commit()
     cur.close()
+    record_time_card_notification(db, card_id, 'submitted')
     flash('Time card submitted for review.', 'success')
     return redirect(url_for('ta_time_cards_page'))
 
@@ -296,6 +322,8 @@ def _review_submitted_card(card_id, action, rejection_reason=None):
         return redirect(url_for('review_time_cards_page'))
     db.commit()
     cur.close()
+    event_type = {'approve': 'approved', 'reject': 'rejected', 'cancel': 'cancelled'}[action]
+    record_time_card_notification(db, card_id, event_type, rejection_reason)
     flash(message, 'success')
     return redirect(url_for('review_time_cards_page'))
 
@@ -586,6 +614,7 @@ def api_submit_time_card(card_id):
     cur.execute(sql_update, ('submitted', user_id, card_id))
     db.commit()
     cur.close()
+    record_time_card_notification(db, card_id, 'submitted')
     return jsonify({'message': 'Time card submitted'}), 200
 
 # Faculty list all submitted cards
@@ -625,6 +654,7 @@ def api_approve_time_card(card_id):
     cur.execute(sql_update, ('approved', session.get('user_id'), card_id))
     db.commit()
     cur.close()
+    record_time_card_notification(db, card_id, 'approved')
     return jsonify({'message': 'Time card approved'}), 200
 
 # Faculty reject submitted card with reason
@@ -653,6 +683,7 @@ def api_reject_time_card(card_id):
     cur.execute(sql_update, ('draft', session.get('user_id'), reason, card_id))
     db.commit()
     cur.close()
+    record_time_card_notification(db, card_id, 'rejected', reason)
     return jsonify({'message': 'Time card rejected'}), 200
 
 # Faculty cancel a submitted card
@@ -676,6 +707,7 @@ def api_cancel_submitted_card(card_id):
     cur.execute(sql_update, ('cancelled', session.get('user_id'), card_id))
     db.commit()
     cur.close()
+    record_time_card_notification(db, card_id, 'cancelled')
     return jsonify({'message': 'Time card cancelled by faculty'}), 200
 
 # User CRUD endpoints (admin only)
@@ -762,6 +794,30 @@ def admin_page():
     if session.get('role') != ROLE_ADMIN:
         return redirect('/')
     return render_template('admin.html')
+
+
+@app.route('/admin/notifications')
+def admin_notification_templates_page():
+    if 'user_id' not in session:
+        return redirect(url_for('login_page'))
+    if session.get('role') != ROLE_ADMIN:
+        return redirect(url_for('index'))
+    templates = []
+    preview_context = {
+        'course_name': 'Introduction to Programming',
+        'date': '2024-09-20',
+        'hours': '2.00',
+        'rejection_reason': 'Please correct the hours.',
+    }
+    for event_type, template in EMAIL_TEMPLATES.items():
+        subject, body = render_email_template(event_type, preview_context)
+        templates.append({
+            'name': template['name'],
+            'subject': subject,
+            'body': body,
+        })
+    return render_template('notification_templates.html', templates=templates)
+
 
 # Courses CRUD API (admin only)
 @app.route('/api/courses', methods=['GET'])

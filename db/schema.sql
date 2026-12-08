@@ -46,3 +46,30 @@ CREATE TABLE IF NOT EXISTS time_cards (
     CONSTRAINT fk_timecard_rejected_by FOREIGN KEY (rejected_by) REFERENCES users(id),
     CONSTRAINT fk_timecard_cancelled_by FOREIGN KEY (cancelled_by) REFERENCES users(id)
 );
+
+CREATE TABLE IF NOT EXISTS email_log (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    recipient_user_id INT NOT NULL,
+    time_card_id INT NOT NULL,
+    event_type VARCHAR(30) NOT NULL,
+    subject VARCHAR(255) NOT NULL,
+    body TEXT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_email_log_recipient (recipient_user_id, created_at),
+    CONSTRAINT fk_email_log_recipient FOREIGN KEY (recipient_user_id) REFERENCES users(id),
+    CONSTRAINT fk_email_log_time_card FOREIGN KEY (time_card_id) REFERENCES time_cards(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS in_app_notifications (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    recipient_user_id INT NOT NULL,
+    time_card_id INT NOT NULL,
+    event_type VARCHAR(30) NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    message TEXT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    read_at DATETIME NULL DEFAULT NULL,
+    INDEX idx_in_app_notifications_unread (recipient_user_id, read_at, id),
+    CONSTRAINT fk_in_app_notification_recipient FOREIGN KEY (recipient_user_id) REFERENCES users(id),
+    CONSTRAINT fk_in_app_notification_time_card FOREIGN KEY (time_card_id) REFERENCES time_cards(id)
+) ENGINE=InnoDB;
