@@ -127,21 +127,27 @@ def ta_time_cards_page():
     db = get_db()
     cur = db.cursor()
     if request.method == 'POST':
-        # Handle creation from the form
-        course_id = request.form.get('course_id')
-        card_date = request.form.get('date')
-        hours = request.form.get('hours')
+        # Handle creation from the form (PRG pattern)
+        form_data = request.form
+        course_id = form_data.get('course_id')
+        card_date = form_data.get('date')
+        hours = form_data.get('hours')
         # Validation
         if not course_id or not card_date or not hours:
             flash('All fields are required', 'error')
         else:
             try:
-                datetime.strptime(card_date, '%Y-%m-%d')
+                date_obj = datetime.strptime(card_date, '%Y-%m-%d').date()
+                if date_obj > date.today():
+                    raise ValueError('future')
                 hrs = float(hours)
                 if hrs < 0 or hrs > 24:
-                    raise ValueError
-            except Exception:
-                flash('Invalid date or hours', 'error')
+                    raise ValueError('hours')
+            except Exception as e:
+                if isinstance(e, ValueError) and str(e) == 'future':
+                    flash('Date cannot be in the future', 'error')
+                else:
+                    flash('Invalid date or hours', 'error')
             else:
                 sql_ins = 'INSERT INTO time_cards (user_id, course_id, date, hours, status) VALUES (%s, %s, %s, %s, %s)'
                 if isinstance(db, sqlite3.Connection):
@@ -149,7 +155,10 @@ def ta_time_cards_page():
                 cur.execute(sql_ins, (user_id, course_id, card_date, hrs, 'draft'))
                 db.commit()
                 flash('Time card created', 'success')
-        # After handling POST, fall through to re-query data
+                # Redirect to avoid double POST
+                cur.close()
+                return redirect(url_for('ta_time_cards_page'))
+        # After handling POST (including errors), fall through to re-query data
     # Get cards with course name
     sql = '''SELECT tc.id, tc.course_id, c.name AS course_name, tc.date, tc.hours, tc.status
              FROM time_cards tc JOIN courses c ON tc.course_id = c.id
@@ -194,6 +203,7 @@ def edit_time_card_page(card_id):
     # Validation similar to API
     fields = []
     params = []
+    error = False
     if 'course_id' in data and data['course_id']:
         fields.append('course_id=%s')
         params.append(data['course_id'])
@@ -202,27 +212,37 @@ def edit_time_card_page(card_id):
             datetime.strptime(data['date'], '%Y-%m-%d')
         except ValueError:
             flash('Invalid date format', 'error')
-            cur.close()
-            return redirect(f'/time_cards/{card_id}/edit')
-        fields.append('date=%s')
-        params.append(data['date'])
+            error = True
+        else:
+            fields.append('date=%s')
+            params.append(data['date'])
     if 'hours' in data and data['hours']:
         try:
             hrs = float(data['hours'])
         except ValueError:
             flash('Hours must be a number', 'error')
-            cur.close()
-            return redirect(f'/time_cards/{card_id}/edit')
-        if hrs < 0 or hrs > 24:
-            flash('Hours must be between 0 and 24', 'error')
-            cur.close()
-            return redirect(f'/time_cards/{card_id}/edit')
-        fields.append('hours=%s')
-        params.append(hrs)
-    if not fields:
-        flash('No changes provided', 'error')
+            error = True
+        else:
+            if hrs < 0 or hrs > 24:
+                flash('Hours must be between 0 and 24', 'error')
+                error = True
+            else:
+                fields.append('hours=%s')
+                params.append(hrs)
+    if error or not fields:
+        # Re‑render edit page with submitted values and errors
+        cur.execute('SELECT id, name, code FROM courses WHERE deleted_at IS NULL')
+        courses = [dict(r) for r in cur.fetchall()]
+        temp_card = dict(card)
+        if 'course_id' in data:
+            temp_card['course_id'] = data['course_id']
+        if 'date' in data:
+            temp_card['date'] = data['date']
+        if 'hours' in data:
+            temp_card['hours'] = data['hours']
+        messages = get_flashed_messages(with_categories=True)
         cur.close()
-        return redirect(f'/time_cards/{card_id}/edit')
+        return render_template('edit_time_card.html', card=temp_card, courses=courses, messages=messages)
     params.append(card_id)
     sql_update = f"UPDATE time_cards SET {', '.join(fields)} WHERE id=%s"
     if isinstance(db, sqlite3.Connection):
