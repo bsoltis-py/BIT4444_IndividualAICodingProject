@@ -5,7 +5,9 @@
 <h2>My Time Cards</h2>
 {% if messages %}
   <ul class="flashes">
-    {% for message in messages %}<li>{{ message }}</li>{% endfor %}
+    {% for category, message in messages %}
+      <li class="alert alert-{{ 'danger' if category == 'error' else 'success' }}">{{ message }}</li>
+    {% endfor %}
   </ul>
 {% endif %}
 <table class="table">
@@ -18,10 +20,20 @@
         <td>{{ card.course_name }}</td>
         <td>{{ card.date }}</td>
         <td>{{ card.hours }}</td>
-        <td>{{ card.status }}</td>
+        <td>
+          {{ card.status }}
+          {% if card.rejection_reason %}
+            <div class="alert alert-warning mt-2 mb-0"><strong>Rejection reason:</strong> {{ card.rejection_reason }}</div>
+          {% endif %}
+        </td>
         <td>
           {% if card.status == 'draft' %}
             <a href="{{ url_for('edit_time_card_page', card_id=card.id) }}" class="btn btn-sm btn-primary">Edit</a>
+            {% if session.get('role') == 'TA_STUDENT' %}
+              <form action="{{ url_for('submit_time_card', card_id=card.id) }}" method="post" style="display:inline;">
+                <button type="submit" class="btn btn-sm btn-success" onclick="return confirm('Submit this time card for review?');">Submit</button>
+              </form>
+            {% endif %}
             <form action="{{ url_for('cancel_time_card', card_id=card.id) }}" method="post" style="display:inline;">
               <button type="submit" class="btn btn-sm btn-danger" onclick="return confirm('Cancel this time card?');">Cancel</button>
             </form>

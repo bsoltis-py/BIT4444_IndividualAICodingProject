@@ -104,9 +104,11 @@ def login_page():
     if user and bcrypt.checkpw(password.encode('utf-8'), user['password_hash'].encode('utf-8')):
         session['user_id'] = user['id']
         session['role'] = user['role']
-        # Redirect admins to admin UI, others to home
+        # Redirect users to the UI appropriate for their role.
         if user['role'] == ROLE_ADMIN:
             return redirect('/admin')
+        if user['role'] == ROLE_MANAGER:
+            return redirect(url_for('review_time_cards_page'))
         # TA users land on their time cards page
         return redirect('/time_cards')
     error = 'Invalid credentials'
@@ -159,8 +161,8 @@ def ta_time_cards_page():
                 cur.close()
                 return redirect(url_for('ta_time_cards_page'))
         # After handling POST (including errors), fall through to re-query data
-    # Get cards with course name
-    sql = '''SELECT tc.id, tc.course_id, c.name AS course_name, tc.date, tc.hours, tc.status
+    # Get cards with course name and rejection reason
+    sql = '''SELECT tc.id, tc.course_id, c.name AS course_name, tc.date, tc.hours, tc.status, tc.rejection_reason
              FROM time_cards tc JOIN courses c ON tc.course_id = c.id
              WHERE tc.user_id=%s AND tc.deleted_at IS NULL''' 
     if isinstance(db, sqlite3.Connection):
@@ -172,8 +174,147 @@ def ta_time_cards_page():
     cur.execute('SELECT id, name, code FROM courses WHERE deleted_at IS NULL')
     courses = [dict(r) for r in cur.fetchall()]
     cur.close()
-    messages = get_flashed_messages()
+    messages = get_flashed_messages(with_categories=True)
     return render_template('time_cards.html', cards=cards, courses=courses, messages=messages)
+
+
+def _faculty_page_redirect():
+    if 'user_id' not in session:
+        flash('Please log in to continue.', 'error')
+        return redirect(url_for('login_page'))
+    if session.get('role') != ROLE_MANAGER:
+        flash('Faculty access required.', 'error')
+        return redirect(url_for('ta_time_cards_page'))
+    return None
+
+
+@app.route('/time_cards/<int:card_id>/submit', methods=['POST'])
+def submit_time_card(card_id):
+    if 'user_id' not in session:
+        flash('Please log in to continue.', 'error')
+        return redirect(url_for('login_page'))
+    if session.get('role') != ROLE_STUDENT:
+        flash('Only TAs can submit time cards.', 'error')
+        return redirect(url_for('ta_time_cards_page'))
+
+    db = get_db()
+    cur = db.cursor()
+    sql = 'SELECT status FROM time_cards WHERE id=%s AND user_id=%s AND deleted_at IS NULL'
+    if isinstance(db, sqlite3.Connection):
+        sql = sql.replace('%s', '?')
+    cur.execute(sql, (card_id, session['user_id']))
+    card = cur.fetchone()
+    if not card or card['status'] != 'draft':
+        cur.close()
+        flash('Time card not found or cannot be submitted.', 'error')
+        return redirect(url_for('ta_time_cards_page'))
+
+    sql = '''UPDATE time_cards
+             SET status=%s, submitted_by=%s, submitted_at=CURRENT_TIMESTAMP
+             WHERE id=%s'''
+    if isinstance(db, sqlite3.Connection):
+        sql = sql.replace('%s', '?')
+    cur.execute(sql, ('submitted', session['user_id'], card_id))
+    db.commit()
+    cur.close()
+    flash('Time card submitted for review.', 'success')
+    return redirect(url_for('ta_time_cards_page'))
+
+
+@app.route('/review_time_cards', methods=['GET'])
+def review_time_cards_page():
+    redirect_response = _faculty_page_redirect()
+    if redirect_response:
+        return redirect_response
+
+    db = get_db()
+    cur = db.cursor()
+    sql = '''SELECT tc.id, tc.date, tc.hours, tc.status,
+                    u.username AS ta_username, c.name AS course_name
+             FROM time_cards tc
+             JOIN users u ON tc.user_id = u.id
+             JOIN courses c ON tc.course_id = c.id
+             WHERE tc.status=%s AND tc.deleted_at IS NULL
+             ORDER BY tc.date, tc.id'''
+    if isinstance(db, sqlite3.Connection):
+        sql = sql.replace('%s', '?')
+    cur.execute(sql, ('submitted',))
+    cards = [dict(row) for row in cur.fetchall()]
+    cur.close()
+    messages = get_flashed_messages(with_categories=True)
+    return render_template('review_time_cards.html', cards=cards, messages=messages)
+
+
+def _review_submitted_card(card_id, action, rejection_reason=None):
+    redirect_response = _faculty_page_redirect()
+    if redirect_response:
+        return redirect_response
+
+    if action == 'reject' and not (rejection_reason or '').strip():
+        flash('A rejection reason is required.', 'error')
+        return redirect(url_for('review_time_cards_page'))
+
+    db = get_db()
+    cur = db.cursor()
+    sql = '''SELECT id FROM time_cards
+             WHERE id=%s AND status=%s AND deleted_at IS NULL'''
+    if isinstance(db, sqlite3.Connection):
+        sql = sql.replace('%s', '?')
+    cur.execute(sql, (card_id, 'submitted'))
+    if not cur.fetchone():
+        cur.close()
+        flash('Submitted time card not found.', 'error')
+        return redirect(url_for('review_time_cards_page'))
+
+    faculty_id = session['user_id']
+    if action == 'approve':
+        sql = '''UPDATE time_cards
+                 SET status=%s, approved_by=%s, approved_at=CURRENT_TIMESTAMP
+                 WHERE id=%s AND status=%s AND deleted_at IS NULL'''
+        params = ('approved', faculty_id, card_id, 'submitted')
+        message = 'Time card approved.'
+    elif action == 'reject':
+        sql = '''UPDATE time_cards
+                 SET status=%s, rejected_by=%s, rejected_at=CURRENT_TIMESTAMP,
+                     rejection_reason=%s
+                 WHERE id=%s AND status=%s AND deleted_at IS NULL'''
+        params = ('draft', faculty_id, rejection_reason.strip(), card_id, 'submitted')
+        message = 'Time card rejected and returned to draft.'
+    else:
+        sql = '''UPDATE time_cards
+                 SET status=%s, cancelled_by=%s, cancelled_at=CURRENT_TIMESTAMP
+                 WHERE id=%s AND status=%s AND deleted_at IS NULL'''
+        params = ('cancelled', faculty_id, card_id, 'submitted')
+        message = 'Time card cancelled.'
+    if isinstance(db, sqlite3.Connection):
+        sql = sql.replace('%s', '?')
+    cur.execute(sql, params)
+    if cur.rowcount != 1:
+        db.rollback()
+        cur.close()
+        flash('Submitted time card could not be updated.', 'error')
+        return redirect(url_for('review_time_cards_page'))
+    db.commit()
+    cur.close()
+    flash(message, 'success')
+    return redirect(url_for('review_time_cards_page'))
+
+
+@app.route('/review_time_cards/<int:card_id>/approve', methods=['POST'])
+def approve_time_card_page(card_id):
+    return _review_submitted_card(card_id, 'approve')
+
+
+@app.route('/review_time_cards/<int:card_id>/reject', methods=['POST'])
+def reject_time_card_page(card_id):
+    return _review_submitted_card(
+        card_id, 'reject', request.form.get('rejection_reason', '')
+    )
+
+
+@app.route('/review_time_cards/<int:card_id>/cancel', methods=['POST'])
+def cancel_submitted_time_card_page(card_id):
+    return _review_submitted_card(card_id, 'cancel')
 
 @app.route('/time_cards/<int:card_id>/edit', methods=['GET', 'POST'])
 @login_required

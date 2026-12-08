@@ -8,6 +8,9 @@
     {% if error %}
         <div class="alert alert-danger" role="alert">{{ error }}</div>
     {% endif %}
+    {% for category, message in get_flashed_messages(with_categories=true) %}
+        <div class="alert alert-{{ 'danger' if category == 'error' else 'success' }}" role="alert">{{ message }}</div>
+    {% endfor %}
     <form method="post" action="/login">
         <div class="mb-3">
             <label for="username" class="form-label">Username</label>

@@ -1,0 +1,44 @@
+{% extends 'layouts/base.html' %}
+{% block title %}Review Time Cards{% endblock %}
+
+{% block content %}
+<div class="container">
+  <h2>Review Time Cards</h2>
+  {% for category, message in messages %}
+    <div class="alert alert-{{ 'danger' if category == 'error' else 'success' }}" role="alert">{{ message }}</div>
+  {% endfor %}
+
+  {% if cards %}
+    <table class="table">
+      <thead>
+        <tr><th>TA</th><th>Course</th><th>Date</th><th>Hours</th><th>Actions</th></tr>
+      </thead>
+      <tbody>
+        {% for card in cards %}
+          <tr>
+            <td>{{ card.ta_username }}</td>
+            <td>{{ card.course_name }}</td>
+            <td>{{ card.date }}</td>
+            <td>{{ card.hours }}</td>
+            <td>
+              <form action="{{ url_for('approve_time_card_page', card_id=card.id) }}" method="post" class="d-inline">
+                <button type="submit" class="btn btn-sm btn-success">Approve</button>
+              </form>
+              <form action="{{ url_for('reject_time_card_page', card_id=card.id) }}" method="post" class="mt-2">
+                <label for="rejection_reason_{{ card.id }}" class="form-label">Rejection reason</label>
+                <textarea id="rejection_reason_{{ card.id }}" name="rejection_reason" class="form-control" rows="2" required></textarea>
+                <button type="submit" class="btn btn-sm btn-warning mt-2">Reject</button>
+              </form>
+              <form action="{{ url_for('cancel_submitted_time_card_page', card_id=card.id) }}" method="post" class="d-inline">
+                <button type="submit" class="btn btn-sm btn-danger" onclick="return confirm('Cancel this submitted time card?');">Cancel</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p>No submitted time cards need review.</p>
+  {% endif %}
+</div>
+{% endblock %}
