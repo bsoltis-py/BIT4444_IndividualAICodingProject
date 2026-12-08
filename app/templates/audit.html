@@ -1,0 +1,114 @@
+{% extends 'layouts/base.html' %}
+{% block title %}Audit Dashboard{% endblock %}
+
+{% block content %}
+<div class="container">
+  <h2>Audit &amp; Time Card Dashboard</h2>
+  {% for category, message in messages %}
+    <div class="alert alert-{{ 'danger' if category == 'error' else 'success' }}" role="alert">{{ message }}</div>
+  {% endfor %}
+
+  <h3>Audit Activity</h3>
+  <form method="get" action="{{ url_for('admin_audit_page') }}" class="row g-3 mb-4">
+    <div class="col-md-3">
+      <label for="entity_type" class="form-label">Entity type</label>
+      <select id="entity_type" name="entity_type" class="form-select">
+        <option value="">All entities</option>
+        <option value="user" {% if filters.entity_type == 'user' %}selected{% endif %}>User</option>
+        <option value="course" {% if filters.entity_type == 'course' %}selected{% endif %}>Course</option>
+        <option value="time_card" {% if filters.entity_type == 'time_card' %}selected{% endif %}>Time card</option>
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label for="actor_id" class="form-label">Actor</label>
+      <select id="actor_id" name="actor_id" class="form-select">
+        <option value="">All actors</option>
+        {% for actor in actors %}
+          <option value="{{ actor.id }}" {% if filters.actor_id == actor.id|string %}selected{% endif %}>
+            {{ actor.username }}{% if actor.deleted_at %} (deleted){% endif %}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label for="start_date" class="form-label">From date</label>
+      <input id="start_date" name="start_date" type="date" class="form-control" value="{{ filters.start_date }}">
+    </div>
+    <div class="col-md-2">
+      <label for="end_date" class="form-label">Through date</label>
+      <input id="end_date" name="end_date" type="date" class="form-control" value="{{ filters.end_date }}">
+    </div>
+    <div class="col-md-2 align-self-end">
+      <button type="submit" class="btn btn-primary">Filter</button>
+      <a href="{{ url_for('admin_audit_page') }}" class="btn btn-outline-secondary">Clear</a>
+    </div>
+  </form>
+
+  <div class="table-responsive mb-5">
+    <table class="table table-striped">
+      <thead>
+        <tr><th>Timestamp</th><th>Entity</th><th>Record</th><th>Action</th><th>Actor</th><th>Details</th></tr>
+      </thead>
+      <tbody>
+        {% for entry in audit_records %}
+          <tr>
+            <td>{{ entry.timestamp }}</td>
+            <td>{{ entry.entity_type }}</td>
+            <td>
+              #{{ entry.entity_id }}{% if entry.entity_name %} &mdash; {{ entry.entity_name }}{% endif %}
+              {% if entry.entity_type == 'time_card' and entry.card_course_name %}
+                <div class="small text-muted">Course: {{ entry.card_course_name }}</div>
+              {% endif %}
+            </td>
+            <td>{{ entry.action }}</td>
+            <td>{{ entry.actor_username or 'Unknown' }}{% if entry.actor_id %} (#{{ entry.actor_id }}){% endif %}</td>
+            <td><pre class="mb-0">{{ entry.details | tojson(indent=2) }}</pre></td>
+          </tr>
+        {% else %}
+          <tr><td colspan="6">No audit activity matches these filters.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Joined Time Cards</h3>
+  <p>Includes soft-deleted cards and related users and courses so the full workflow remains auditable.</p>
+  <div class="table-responsive">
+    <table class="table table-striped">
+      <thead>
+        <tr>
+          <th>Card</th><th>TA</th><th>Course</th><th>Work date</th><th>Hours</th><th>Status</th>
+          <th>Submitted by / at</th><th>Approved by / at</th><th>Rejected by / at</th>
+          <th>Cancelled by / at</th><th>Deleted flags</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for card in cards %}
+          <tr>
+            <td>#{{ card.id }}<div class="small text-muted">Created {{ card.created_at }}</div></td>
+            <td>{{ card.ta_username or 'Unknown' }}</td>
+            <td>{{ card.course_name or 'Unknown' }}{% if card.course_code %} ({{ card.course_code }}){% endif %}</td>
+            <td>{{ card.date }}</td>
+            <td>{{ card.hours }}</td>
+            <td>{{ card.status }}</td>
+            <td>{{ card.submitted_by_username or 'N/A' }}<br>{{ card.submitted_at or 'N/A' }}</td>
+            <td>{{ card.approved_by_username or 'N/A' }}<br>{{ card.approved_at or 'N/A' }}</td>
+            <td>
+              {{ card.rejected_by_username or 'N/A' }}<br>{{ card.rejected_at or 'N/A' }}
+              {% if card.rejection_reason %}<div>{{ card.rejection_reason }}</div>{% endif %}
+            </td>
+            <td>{{ card.cancelled_by_username or 'N/A' }}<br>{{ card.cancelled_at or 'N/A' }}</td>
+            <td>
+              Card: {{ 'Yes' if card.deleted_at else 'No' }}<br>
+              TA: {{ 'Yes' if card.ta_deleted_at else 'No' }}<br>
+              Course: {{ 'Yes' if card.course_deleted_at else 'No' }}
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="11">No time cards found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

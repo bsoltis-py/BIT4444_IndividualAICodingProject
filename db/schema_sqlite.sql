@@ -46,6 +46,24 @@ CREATE TABLE IF NOT EXISTS time_cards (
     FOREIGN KEY (cancelled_by) REFERENCES users(id)
 );
 
+CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    entity_type TEXT NOT NULL,
+    entity_id INTEGER NOT NULL,
+    action TEXT NOT NULL,
+    actor_id INTEGER NULL,
+    `timestamp` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    details TEXT NOT NULL,
+    FOREIGN KEY (actor_id) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_log_entity
+    ON audit_log (entity_type, entity_id);
+CREATE INDEX IF NOT EXISTS idx_audit_log_actor_timestamp
+    ON audit_log (actor_id, `timestamp`);
+CREATE INDEX IF NOT EXISTS idx_audit_log_timestamp
+    ON audit_log (`timestamp`, id);
+
 CREATE TABLE IF NOT EXISTS email_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     recipient_user_id INTEGER NOT NULL,

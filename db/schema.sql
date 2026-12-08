@@ -47,6 +47,20 @@ CREATE TABLE IF NOT EXISTS time_cards (
     CONSTRAINT fk_timecard_cancelled_by FOREIGN KEY (cancelled_by) REFERENCES users(id)
 );
 
+CREATE TABLE IF NOT EXISTS audit_log (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    entity_type VARCHAR(32) NOT NULL,
+    entity_id INT NOT NULL,
+    action VARCHAR(32) NOT NULL,
+    actor_id INT NULL,
+    `timestamp` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    details JSON NOT NULL,
+    INDEX idx_audit_log_entity (entity_type, entity_id),
+    INDEX idx_audit_log_actor_timestamp (actor_id, `timestamp`),
+    INDEX idx_audit_log_timestamp (`timestamp`, id),
+    CONSTRAINT fk_audit_log_actor FOREIGN KEY (actor_id) REFERENCES users(id)
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS email_log (
     id INT AUTO_INCREMENT PRIMARY KEY,
     recipient_user_id INT NOT NULL,

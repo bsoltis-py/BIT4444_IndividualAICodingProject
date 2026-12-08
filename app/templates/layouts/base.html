@@ -35,6 +35,7 @@
                         <li class="nav-item px-lg-4"><a class="nav-link text-uppercase" href="store">Store</a></li>
 						<li class="nav-item px-lg-4"><a class="nav-link text-uppercase" href="userregistration">Register</a></li>
 						{% if session.get('role') == 'ADMIN' %}<li class="nav-item px-lg-4"><a class="nav-link text-uppercase" href="/admin/courses">Courses</a></li>{% endif %}
+						{% if session.get('role') == 'ADMIN' %}<li class="nav-item px-lg-4"><a class="nav-link text-uppercase" href="{{ url_for('admin_audit_page') }}">Audit</a></li>{% endif %}
 						{% if session.get('role') == 'ADMIN' %}<li class="nav-item px-lg-4"><a class="nav-link text-uppercase" href="{{ url_for('admin_notification_templates_page') }}">Notifications</a></li>{% endif %}
                         {% if session.get('role') in ["TA_STUDENT", "TA_MANAGER"] %}<li class="nav-item px-lg-4"><a class="nav-link text-uppercase" href="/time_cards">My Time Cards</a></li>{% endif %}
 						{% if session.get('role') == 'TA_MANAGER' %}<li class="nav-item px-lg-4"><a class="nav-link text-uppercase" href="{{ url_for('review_time_cards_page') }}">Review Time Cards</a></li>{% endif %}
@@ -43,6 +44,15 @@
                 </div>
             </div>
         </nav>
+        {% with flashed_messages = get_flashed_messages(with_categories=true) %}
+        {% if flashed_messages %}
+        <div class="container mt-3" aria-live="polite">
+            {% for category, message in flashed_messages %}
+            <div class="alert alert-{{ 'danger' if category == 'error' else 'success' }}" role="alert">{{ message }}</div>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% endwith %}
         {% if toast_notifications %}
         <div class="toast-container position-fixed top-0 end-0 p-3" aria-live="polite" aria-atomic="true">
             {% for notification in toast_notifications %}

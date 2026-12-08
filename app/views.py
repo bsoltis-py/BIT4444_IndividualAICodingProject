@@ -7,6 +7,7 @@ Copyright (c) 2019 - present AppSeed.us
 from flask import render_template, request, redirect, url_for, flash, jsonify, session
 from jinja2 import TemplateNotFound
 import bcrypt
+import json
 import sqlite3
 
 # App modules
@@ -141,8 +142,144 @@ def login_page():
 
 # ---------------------------------------------------------------------------
 # Time Card CRUD endpoints (TA access)
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from flask import get_flashed_messages, flash
+
+
+def _execute_audited_write(
+    db, sql, params, entity_type, entity_id, action, actor_id, details
+):
+    cur = db.cursor()
+    transaction_started = False
+    try:
+        if isinstance(db, sqlite3.Connection):
+            db.execute('BEGIN')
+        else:
+            db.begin()
+        transaction_started = True
+        cur.execute(sql, params)
+        rowcount = cur.rowcount
+        if entity_id is None:
+            entity_id = cur.lastrowid
+        if rowcount:
+            audit_sql = '''INSERT INTO audit_log
+                           (entity_type, entity_id, action, actor_id, details)
+                           VALUES (%s, %s, %s, %s, %s)'''
+            if isinstance(db, sqlite3.Connection):
+                audit_sql = audit_sql.replace('%s', '?')
+            cur.execute(
+                audit_sql,
+                (
+                    entity_type,
+                    entity_id,
+                    action,
+                    actor_id,
+                    json.dumps(details or {}),
+                ),
+            )
+        db.commit()
+        return entity_id, rowcount
+    except Exception:
+        if transaction_started:
+            db.rollback()
+        raise
+    finally:
+        cur.close()
+
+
+def _parse_audit_filters():
+    filters = {
+        'entity_type': request.args.get('entity_type', '').strip(),
+        'actor_id': request.args.get('actor_id', '').strip(),
+        'start_date': request.args.get('start_date', '').strip(),
+        'end_date': request.args.get('end_date', '').strip(),
+    }
+    errors = []
+    if filters['entity_type'] and filters['entity_type'] not in {
+        'user', 'course', 'time_card'
+    }:
+        errors.append('Choose a valid entity type.')
+
+    actor_id = None
+    if filters['actor_id']:
+        try:
+            actor_id = int(filters['actor_id'])
+            if actor_id < 1:
+                raise ValueError
+        except ValueError:
+            errors.append('Actor must be a positive user ID.')
+
+    parsed_dates = {}
+    for key, label in (('start_date', 'Start'), ('end_date', 'End')):
+        if not filters[key]:
+            continue
+        try:
+            parsed_date = datetime.strptime(filters[key], '%Y-%m-%d').date()
+            if parsed_date.isoformat() != filters[key]:
+                raise ValueError
+            parsed_dates[key] = parsed_date
+        except ValueError:
+            errors.append(f'{label} date must use YYYY-MM-DD format.')
+    if (
+        'start_date' in parsed_dates
+        and 'end_date' in parsed_dates
+        and parsed_dates['start_date'] > parsed_dates['end_date']
+    ):
+        errors.append('Start date must not be after end date.')
+
+    return filters, actor_id, parsed_dates, errors
+
+
+def _get_audit_records(db, filters, actor_id, parsed_dates):
+    conditions = []
+    params = []
+    if filters['entity_type']:
+        conditions.append('a.entity_type=%s')
+        params.append(filters['entity_type'])
+    if actor_id is not None:
+        conditions.append('a.actor_id=%s')
+        params.append(actor_id)
+    if 'start_date' in parsed_dates:
+        conditions.append('a.`timestamp` >= %s')
+        params.append(filters['start_date'] + ' 00:00:00')
+    if 'end_date' in parsed_dates:
+        exclusive_end = parsed_dates['end_date'] + timedelta(days=1)
+        conditions.append('a.`timestamp` < %s')
+        params.append(exclusive_end.strftime('%Y-%m-%d 00:00:00'))
+
+    sql = '''SELECT a.id, a.entity_type, a.entity_id, a.action, a.actor_id,
+                    a.`timestamp`, a.details, actor.username AS actor_username,
+                    COALESCE(entity_user.username, entity_course.name,
+                             card_user.username) AS entity_name,
+                    card_user.username AS card_ta_username,
+                    card_course.name AS card_course_name
+             FROM audit_log a
+             LEFT JOIN users actor ON actor.id=a.actor_id
+             LEFT JOIN users entity_user
+                 ON a.entity_type='user' AND entity_user.id=a.entity_id
+             LEFT JOIN courses entity_course
+                 ON a.entity_type='course' AND entity_course.id=a.entity_id
+             LEFT JOIN time_cards card
+                 ON a.entity_type='time_card' AND card.id=a.entity_id
+             LEFT JOIN users card_user ON card_user.id=card.user_id
+             LEFT JOIN courses card_course ON card_course.id=card.course_id'''
+    if conditions:
+        sql += ' WHERE ' + ' AND '.join(conditions)
+    sql += ' ORDER BY a.`timestamp` DESC, a.id DESC'
+
+    if isinstance(db, sqlite3.Connection):
+        sql = sql.replace('%s', '?')
+    cur = db.cursor()
+    cur.execute(sql, tuple(params))
+    records = [dict(row) for row in cur.fetchall()]
+    cur.close()
+    for record in records:
+        if isinstance(record['details'], str):
+            record['details'] = json.loads(record['details'])
+        if isinstance(record['timestamp'], datetime):
+            record['timestamp'] = record['timestamp'].isoformat(sep=' ')
+    return records
+
 
 # ---------------------------------------------------------------------------
 # TA Time Card UI pages
@@ -179,8 +316,16 @@ def ta_time_cards_page():
                 sql_ins = 'INSERT INTO time_cards (user_id, course_id, date, hours, status) VALUES (%s, %s, %s, %s, %s)'
                 if isinstance(db, sqlite3.Connection):
                     sql_ins = sql_ins.replace('%s', '?')
-                cur.execute(sql_ins, (user_id, course_id, card_date, hrs, 'draft'))
-                db.commit()
+                card_id, _ = _execute_audited_write(
+                    db,
+                    sql_ins,
+                    (user_id, course_id, card_date, hrs, 'draft'),
+                    'time_card',
+                    None,
+                    'create',
+                    user_id,
+                    {'course_id': int(course_id), 'date': card_date, 'hours': hrs},
+                )
                 flash('Time card created', 'success')
                 # Redirect to avoid double POST
                 cur.close()
@@ -239,8 +384,11 @@ def submit_time_card(card_id):
              WHERE id=%s'''
     if isinstance(db, sqlite3.Connection):
         sql = sql.replace('%s', '?')
-    cur.execute(sql, ('submitted', session['user_id'], card_id))
-    db.commit()
+    _execute_audited_write(
+        db, sql, ('submitted', session['user_id'], card_id),
+        'time_card', card_id, 'submit', session['user_id'],
+        {'status': 'submitted'},
+    )
     cur.close()
     record_time_card_notification(db, card_id, 'submitted')
     flash('Time card submitted for review.', 'success')
@@ -314,13 +462,24 @@ def _review_submitted_card(card_id, action, rejection_reason=None):
         message = 'Time card cancelled.'
     if isinstance(db, sqlite3.Connection):
         sql = sql.replace('%s', '?')
-    cur.execute(sql, params)
-    if cur.rowcount != 1:
-        db.rollback()
+    audit_action = {
+        'approve': 'approve',
+        'reject': 'reject',
+        'cancel': 'cancel',
+    }[action]
+    audit_details = {'status': 'approved' if action == 'approve' else (
+        'draft' if action == 'reject' else 'cancelled'
+    )}
+    if action == 'reject':
+        audit_details['rejection_reason'] = rejection_reason.strip()
+    _, rowcount = _execute_audited_write(
+        db, sql, params, 'time_card', card_id, audit_action, faculty_id,
+        audit_details,
+    )
+    if rowcount != 1:
         cur.close()
         flash('Submitted time card could not be updated.', 'error')
         return redirect(url_for('review_time_cards_page'))
-    db.commit()
     cur.close()
     event_type = {'approve': 'approved', 'reject': 'rejected', 'cancel': 'cancelled'}[action]
     record_time_card_notification(db, card_id, event_type, rejection_reason)
@@ -416,8 +575,13 @@ def edit_time_card_page(card_id):
     sql_update = f"UPDATE time_cards SET {', '.join(fields)} WHERE id=%s"
     if isinstance(db, sqlite3.Connection):
         sql_update = sql_update.replace('%s', '?')
-    cur.execute(sql_update, tuple(params))
-    db.commit()
+    _execute_audited_write(
+        db, sql_update, tuple(params), 'time_card', card_id, 'update',
+        user_id,
+        {'changes': {key: data[key] for key in data if key in {
+            'course_id', 'date', 'hours'
+        }}},
+    )
     cur.close()
     flash('Time card updated', 'success')
     return redirect('/time_cards')
@@ -429,7 +593,8 @@ def cancel_time_card(card_id):
     user_id = session.get('user_id')
     db = get_db()
     cur = db.cursor()
-    sql_check = 'SELECT user_id FROM time_cards WHERE id=%s AND deleted_at IS NULL'
+    sql_check = '''SELECT user_id, status FROM time_cards
+                   WHERE id=%s AND deleted_at IS NULL'''
     if isinstance(db, sqlite3.Connection):
         sql_check = sql_check.replace('%s', '?')
     cur.execute(sql_check, (card_id,))
@@ -442,11 +607,17 @@ def cancel_time_card(card_id):
         cur.close()
         flash('Permission denied', 'error')
         return redirect('/time_cards')
-    sql_del = 'UPDATE time_cards SET deleted_at = CURRENT_TIMESTAMP WHERE id=%s'
+    if row['status'] != 'draft':
+        cur.close()
+        flash('Only draft time cards can be cancelled.', 'error')
+        return redirect('/time_cards')
+    sql_del = 'UPDATE time_cards SET deleted_at=CURRENT_TIMESTAMP WHERE id=%s'
     if isinstance(db, sqlite3.Connection):
         sql_del = sql_del.replace('%s', '?')
-    cur.execute(sql_del, (card_id,))
-    db.commit()
+    _execute_audited_write(
+        db, sql_del, (card_id,), 'time_card', card_id, 'delete', user_id,
+        {'soft_deleted': True},
+    )
     cur.close()
     flash('Time card cancelled', 'success')
     return redirect('/time_cards')
@@ -481,9 +652,11 @@ def api_create_time_card():
     sql = 'INSERT INTO time_cards (user_id, course_id, date, hours, status) VALUES (%s, %s, %s, %s, %s)'
     if isinstance(db, sqlite3.Connection):
         sql = sql.replace('%s', '?')
-    cur.execute(sql, (user_id, course_id, card_date_str, hrs, 'draft'))
-    db.commit()
-    new_id = cur.lastrowid
+    new_id, _ = _execute_audited_write(
+        db, sql, (user_id, course_id, card_date_str, hrs, 'draft'),
+        'time_card', None, 'create', user_id,
+        {'course_id': int(course_id), 'date': card_date_str, 'hours': hrs},
+    )
     cur.close()
     return jsonify({'id': new_id, 'user_id': user_id, 'course_id': course_id, 'date': card_date_str, 'hours': hrs, 'status': 'draft'}), 201
 
@@ -556,8 +729,13 @@ def api_update_time_card(card_id):
     sql_update = f"UPDATE time_cards SET {', '.join(fields)} WHERE id=%s"
     if isinstance(db, sqlite3.Connection):
         sql_update = sql_update.replace('%s', '?')
-    cur.execute(sql_update, tuple(params))
-    db.commit()
+    _execute_audited_write(
+        db, sql_update, tuple(params), 'time_card', card_id, 'update',
+        user_id,
+        {'changes': {key: data[key] for key in data if key in {
+            'course_id', 'date', 'hours'
+        }}},
+    )
     cur.close()
     return jsonify({'message': 'Time card updated'}), 200
 
@@ -567,7 +745,8 @@ def api_delete_time_card(card_id):
     user_id = session.get('user_id')
     db = get_db()
     cur = db.cursor()
-    sql_check = 'SELECT user_id FROM time_cards WHERE id=%s AND deleted_at IS NULL'
+    sql_check = '''SELECT user_id, status FROM time_cards
+                   WHERE id=%s AND deleted_at IS NULL'''
     if isinstance(db, sqlite3.Connection):
         sql_check = sql_check.replace('%s', '?')
     cur.execute(sql_check, (card_id,))
@@ -578,12 +757,17 @@ def api_delete_time_card(card_id):
     if row['user_id'] != user_id:
         cur.close()
         return jsonify({'error': 'Permission denied'}), 403
+    if row['status'] != 'draft':
+        cur.close()
+        return jsonify({'error': 'Only draft cards can be cancelled'}), 400
     # Soft delete
-    sql_del = 'UPDATE time_cards SET deleted_at = CURRENT_TIMESTAMP WHERE id=%s'
+    sql_del = 'UPDATE time_cards SET deleted_at=CURRENT_TIMESTAMP WHERE id=%s'
     if isinstance(db, sqlite3.Connection):
         sql_del = sql_del.replace('%s', '?')
-    cur.execute(sql_del, (card_id,))
-    db.commit()
+    _execute_audited_write(
+        db, sql_del, (card_id,), 'time_card', card_id, 'delete', user_id,
+        {'soft_deleted': True},
+    )
     cur.close()
     return jsonify({'message': 'Time card cancelled'}), 200
 
@@ -611,8 +795,11 @@ def api_submit_time_card(card_id):
     sql_update = 'UPDATE time_cards SET status=%s, submitted_by=%s, submitted_at=CURRENT_TIMESTAMP WHERE id=%s'
     if isinstance(db, sqlite3.Connection):
         sql_update = sql_update.replace('%s', '?')
-    cur.execute(sql_update, ('submitted', user_id, card_id))
-    db.commit()
+    _execute_audited_write(
+        db, sql_update, ('submitted', user_id, card_id),
+        'time_card', card_id, 'submit', user_id,
+        {'status': 'submitted'},
+    )
     cur.close()
     record_time_card_notification(db, card_id, 'submitted')
     return jsonify({'message': 'Time card submitted'}), 200
@@ -651,8 +838,11 @@ def api_approve_time_card(card_id):
     sql_update = 'UPDATE time_cards SET status=%s, approved_by=%s, approved_at=CURRENT_TIMESTAMP WHERE id=%s'
     if isinstance(db, sqlite3.Connection):
         sql_update = sql_update.replace('%s', '?')
-    cur.execute(sql_update, ('approved', session.get('user_id'), card_id))
-    db.commit()
+    _execute_audited_write(
+        db, sql_update, ('approved', session.get('user_id'), card_id),
+        'time_card', card_id, 'approve', session.get('user_id'),
+        {'status': 'approved'},
+    )
     cur.close()
     record_time_card_notification(db, card_id, 'approved')
     return jsonify({'message': 'Time card approved'}), 200
@@ -664,8 +854,9 @@ def api_approve_time_card(card_id):
 def api_reject_time_card(card_id):
     data = request.get_json(silent=True) or {}
     reason = data.get('rejection_reason')
-    if not reason:
+    if not isinstance(reason, str) or not reason.strip():
         return jsonify({'error': 'rejection_reason required'}), 400
+    reason = reason.strip()
     db = get_db()
     cur = db.cursor()
     sql_check = 'SELECT status FROM time_cards WHERE id=%s AND status=%s AND deleted_at IS NULL'
@@ -680,8 +871,12 @@ def api_reject_time_card(card_id):
                     rejection_reason=%s, approved_by=NULL, approved_at=NULL WHERE id=%s'''
     if isinstance(db, sqlite3.Connection):
         sql_update = sql_update.replace('%s', '?')
-    cur.execute(sql_update, ('draft', session.get('user_id'), reason, card_id))
-    db.commit()
+    _execute_audited_write(
+        db, sql_update,
+        ('draft', session.get('user_id'), reason, card_id),
+        'time_card', card_id, 'reject', session.get('user_id'),
+        {'status': 'draft', 'rejection_reason': reason},
+    )
     cur.close()
     record_time_card_notification(db, card_id, 'rejected', reason)
     return jsonify({'message': 'Time card rejected'}), 200
@@ -704,8 +899,11 @@ def api_cancel_submitted_card(card_id):
     sql_update = 'UPDATE time_cards SET status=%s, cancelled_by=%s, cancelled_at=CURRENT_TIMESTAMP WHERE id=%s'
     if isinstance(db, sqlite3.Connection):
         sql_update = sql_update.replace('%s', '?')
-    cur.execute(sql_update, ('cancelled', session.get('user_id'), card_id))
-    db.commit()
+    _execute_audited_write(
+        db, sql_update, ('cancelled', session.get('user_id'), card_id),
+        'time_card', card_id, 'cancel', session.get('user_id'),
+        {'status': 'cancelled'},
+    )
     cur.close()
     record_time_card_notification(db, card_id, 'cancelled')
     return jsonify({'message': 'Time card cancelled by faculty'}), 200
@@ -737,9 +935,10 @@ def api_create_user():
     sql = 'INSERT INTO users (username, password_hash, role) VALUES (%s, %s, %s)'
     if isinstance(db, sqlite3.Connection):
         sql = sql.replace('%s', '?')
-    cur.execute(sql, (username, pw_hash, role))
-    db.commit()
-    user_id = cur.lastrowid
+    user_id, _ = _execute_audited_write(
+        db, sql, (username, pw_hash, role), 'user', None, 'create',
+        session.get('user_id'), {'username': username, 'role': role},
+    )
     cur.close()
     return jsonify({'id': user_id, 'username': username, 'role': role}), 201
 
@@ -766,8 +965,15 @@ def api_update_user(user_id):
     sql = f"UPDATE users SET {set_clause} WHERE id=%s"
     if isinstance(db, sqlite3.Connection):
         sql = sql.replace('%s', '?')
-    cur.execute(sql, tuple(params))
-    db.commit()
+    _, changed = _execute_audited_write(
+        db, sql, tuple(params), 'user', user_id, 'update',
+        session.get('user_id'),
+        {'changes': {
+            key: value for key, value in (
+                ('username', username), ('role', role)
+            ) if value is not None
+        }},
+    )
     cur.close()
     return jsonify({'message': 'User updated'}), 200
 
@@ -776,11 +982,14 @@ def api_update_user(user_id):
 def api_delete_user(user_id):
     db = get_db()
     cur = db.cursor()
-    sql = 'UPDATE users SET deleted_at = CURRENT_TIMESTAMP WHERE id=%s'
+    sql = '''UPDATE users SET deleted_at = CURRENT_TIMESTAMP
+             WHERE id=%s AND deleted_at IS NULL'''
     if isinstance(db, sqlite3.Connection):
         sql = sql.replace('%s', '?')
-    cur.execute(sql, (user_id,))
-    db.commit()
+    _execute_audited_write(
+        db, sql, (user_id,), 'user', user_id, 'delete',
+        session.get('user_id'), {'soft_deleted': True},
+    )
     cur.close()
     return jsonify({'message': 'User soft-deleted'}), 200
 
@@ -794,6 +1003,76 @@ def admin_page():
     if session.get('role') != ROLE_ADMIN:
         return redirect('/')
     return render_template('admin.html')
+
+
+@app.route('/admin/audit', methods=['GET'])
+def admin_audit_page():
+    wants_json = (
+        request.args.get('format') == 'json'
+        or request.accept_mimetypes.best_match(
+            ['text/html', 'application/json']
+        ) == 'application/json'
+    )
+    if 'user_id' not in session:
+        if wants_json:
+            return jsonify({'error': 'Authentication required'}), 401
+        flash('Please log in to continue.', 'error')
+        return redirect(url_for('login_page'))
+    if session.get('role') != ROLE_ADMIN:
+        if wants_json:
+            return jsonify({'error': 'Insufficient permissions'}), 403
+        flash('Administrator access required.', 'error')
+        return redirect(url_for('index'))
+
+    filters, actor_id, parsed_dates, errors = _parse_audit_filters()
+    if errors and wants_json:
+        return jsonify({'error': 'Invalid filters', 'details': errors}), 400
+    for error in errors:
+        flash(error, 'error')
+
+    db = get_db()
+    audit_records = (
+        _get_audit_records(db, filters, actor_id, parsed_dates)
+        if not errors else []
+    )
+    if wants_json:
+        return jsonify(audit_records)
+
+    cur = db.cursor()
+    cur.execute('''SELECT id, username, deleted_at
+                   FROM users ORDER BY username''')
+    actors = [dict(row) for row in cur.fetchall()]
+    cur.execute('''SELECT tc.id, tc.date, tc.hours, tc.status,
+                          tc.submitted_at, tc.approved_at, tc.rejected_at,
+                          tc.rejection_reason, tc.cancelled_at, tc.deleted_at,
+                          tc.created_at, tc.updated_at,
+                          ta.username AS ta_username,
+                          ta.deleted_at AS ta_deleted_at,
+                          course.name AS course_name, course.code AS course_code,
+                          course.deleted_at AS course_deleted_at,
+                          submitter.username AS submitted_by_username,
+                          approver.username AS approved_by_username,
+                          rejector.username AS rejected_by_username,
+                          canceller.username AS cancelled_by_username
+                   FROM time_cards tc
+                   LEFT JOIN users ta ON ta.id=tc.user_id
+                   LEFT JOIN courses course ON course.id=tc.course_id
+                   LEFT JOIN users submitter ON submitter.id=tc.submitted_by
+                   LEFT JOIN users approver ON approver.id=tc.approved_by
+                   LEFT JOIN users rejector ON rejector.id=tc.rejected_by
+                   LEFT JOIN users canceller ON canceller.id=tc.cancelled_by
+                   ORDER BY tc.date DESC, tc.id DESC''')
+    cards = [dict(row) for row in cur.fetchall()]
+    cur.close()
+    messages = get_flashed_messages(with_categories=True)
+    return render_template(
+        'audit.html',
+        audit_records=audit_records,
+        cards=cards,
+        actors=actors,
+        filters=filters,
+        messages=messages,
+    )
 
 
 @app.route('/admin/notifications')
@@ -860,13 +1139,14 @@ def api_create_course():
     if isinstance(db, sqlite3.Connection):
         sql = sql.replace('%s', '?')
     try:
-        cur.execute(sql, (name, code))
+        new_id, _ = _execute_audited_write(
+            db, sql, (name, code), 'course', None, 'create',
+            session.get('user_id'), {'name': name, 'code': code},
+        )
     except Exception as e:
         # Handle duplicate code or other integrity errors
         db.rollback()
         return jsonify({'error': str(e)}), 400
-    db.commit()
-    new_id = cur.lastrowid
     cur.close()
     return jsonify({'id': new_id, 'name': name, 'code': code}), 201
 
@@ -894,11 +1174,18 @@ def api_update_course(course_id):
     if isinstance(db, sqlite3.Connection):
         sql = sql.replace('%s', '?')
     try:
-        cur.execute(sql, tuple(params))
+        _execute_audited_write(
+            db, sql, tuple(params), 'course', course_id, 'update',
+            session.get('user_id'),
+            {'changes': {
+                key: value for key, value in (
+                    ('name', name), ('code', code)
+                ) if value
+            }},
+        )
     except Exception as e:
         db.rollback()
         return jsonify({'error': str(e)}), 400
-    db.commit()
     cur.close()
     return jsonify({'message': 'Course updated'}), 200
 
@@ -907,11 +1194,14 @@ def api_update_course(course_id):
 def api_delete_course(course_id):
     db = get_db()
     cur = db.cursor()
-    sql = 'UPDATE courses SET deleted_at = CURRENT_TIMESTAMP WHERE id=%s'
+    sql = '''UPDATE courses SET deleted_at = CURRENT_TIMESTAMP
+             WHERE id=%s AND deleted_at IS NULL'''
     if isinstance(db, sqlite3.Connection):
         sql = sql.replace('%s', '?')
-    cur.execute(sql, (course_id,))
-    db.commit()
+    _execute_audited_write(
+        db, sql, (course_id,), 'course', course_id, 'delete',
+        session.get('user_id'), {'soft_deleted': True},
+    )
     cur.close()
     return jsonify({'message': 'Course soft-deleted'}), 200
 
