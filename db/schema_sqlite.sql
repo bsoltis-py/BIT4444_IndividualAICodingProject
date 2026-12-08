@@ -26,9 +26,22 @@ CREATE TABLE IF NOT EXISTS time_cards (
     date DATE NOT NULL,
     hours REAL NOT NULL,
     status TEXT NOT NULL DEFAULT 'draft',
+    submitted_by INTEGER NULL,
+    submitted_at TIMESTAMP NULL,
+    approved_by INTEGER NULL,
+    approved_at TIMESTAMP NULL,
+    rejected_by INTEGER NULL,
+    rejected_at TIMESTAMP NULL,
+    rejection_reason TEXT NULL,
+    cancelled_by INTEGER NULL,
+    cancelled_at TIMESTAMP NULL,
     deleted_at TIMESTAMP NULL DEFAULT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id),
-    FOREIGN KEY (course_id) REFERENCES courses(id)
+    FOREIGN KEY (course_id) REFERENCES courses(id),
+    FOREIGN KEY (submitted_by) REFERENCES users(id),
+    FOREIGN KEY (approved_by) REFERENCES users(id),
+    FOREIGN KEY (rejected_by) REFERENCES users(id),
+    FOREIGN KEY (cancelled_by) REFERENCES users(id)
 );
