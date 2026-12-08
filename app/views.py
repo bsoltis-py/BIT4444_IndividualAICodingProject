@@ -9,6 +9,7 @@ from jinja2 import TemplateNotFound
 import bcrypt
 import json
 import sqlite3
+from pymysql.err import IntegrityError as MySQLIntegrityError
 
 # App modules
 from app import app, get_db
@@ -998,11 +999,178 @@ def api_delete_user(user_id):
 def admin_page():
     # Redirect unauthenticated users to login page
     if 'user_id' not in session:
+        flash('Please log in to continue.', 'error')
         return redirect('/login')
     # Only admins may access the admin UI
     if session.get('role') != ROLE_ADMIN:
+        flash('Administrator access required.', 'error')
         return redirect('/')
-    return render_template('admin.html')
+    db = get_db()
+    cur = db.cursor()
+    cur.execute(
+        'SELECT id, username, role FROM users WHERE deleted_at IS NULL ORDER BY id'
+    )
+    users = [dict(row) for row in cur.fetchall()]
+    cur.close()
+    return render_template('admin.html', users=users)
+
+
+def _admin_page_access_redirect():
+    if 'user_id' not in session:
+        flash('Please log in to continue.', 'error')
+        return redirect(url_for('login_page'))
+    if session.get('role') != ROLE_ADMIN:
+        flash('Administrator access required.', 'error')
+        return redirect(url_for('index'))
+    return None
+
+
+def _page_username_exists(db, username, excluding_user_id=None):
+    sql = 'SELECT id FROM users WHERE username=%s'
+    params = [username]
+    if excluding_user_id is not None:
+        sql += ' AND id<>%s'
+        params.append(excluding_user_id)
+    if isinstance(db, sqlite3.Connection):
+        sql = sql.replace('%s', '?')
+    cur = db.cursor()
+    cur.execute(sql, tuple(params))
+    exists = cur.fetchone() is not None
+    cur.close()
+    return exists
+
+
+def _is_duplicate_username_error(error):
+    if isinstance(error, sqlite3.IntegrityError):
+        return 'users.username' in str(error)
+    return getattr(error, 'args', (None,))[0] == 1062
+
+
+@app.route('/admin/users', methods=['POST'])
+def admin_create_user():
+    access_redirect = _admin_page_access_redirect()
+    if access_redirect:
+        return access_redirect
+
+    username = request.form.get('username', '').strip()
+    password = request.form.get('password', '')
+    role = request.form.get('role', '')
+    if not username or not password.strip():
+        flash('Username and password are required.', 'error')
+        return redirect(url_for('admin_page'))
+    if role not in (ROLE_STUDENT, ROLE_MANAGER, ROLE_ADMIN):
+        flash('Choose a valid user role.', 'error')
+        return redirect(url_for('admin_page'))
+
+    db = get_db()
+    if _page_username_exists(db, username):
+        flash('That username already exists.', 'error')
+        return redirect(url_for('admin_page'))
+
+    password_hash = bcrypt.hashpw(
+        password.encode('utf-8'), bcrypt.gensalt()
+    ).decode('utf-8')
+    sql = 'INSERT INTO users (username, password_hash, role) VALUES (%s, %s, %s)'
+    if isinstance(db, sqlite3.Connection):
+        sql = sql.replace('%s', '?')
+    try:
+        _execute_audited_write(
+            db, sql, (username, password_hash, role), 'user', None, 'create',
+            session.get('user_id'), {'username': username, 'role': role},
+        )
+    except (sqlite3.IntegrityError, MySQLIntegrityError) as error:
+        if not _is_duplicate_username_error(error):
+            raise
+        flash('That username already exists.', 'error')
+    else:
+        flash('User created.', 'success')
+    return redirect(url_for('admin_page'))
+
+
+@app.route('/admin/users/<int:user_id>/edit', methods=['POST'])
+def admin_edit_user(user_id):
+    access_redirect = _admin_page_access_redirect()
+    if access_redirect:
+        return access_redirect
+
+    username = request.form.get('username', '').strip()
+    role = request.form.get('role', '')
+    password = request.form.get('password', '')
+    if not username:
+        flash('Username is required.', 'error')
+        return redirect(url_for('admin_page'))
+    if role not in (ROLE_STUDENT, ROLE_MANAGER, ROLE_ADMIN):
+        flash('Choose a valid user role.', 'error')
+        return redirect(url_for('admin_page'))
+    if password and not password.strip():
+        flash('New password cannot be blank.', 'error')
+        return redirect(url_for('admin_page'))
+
+    db = get_db()
+    cur = db.cursor()
+    sql = 'SELECT id FROM users WHERE id=%s AND deleted_at IS NULL'
+    if isinstance(db, sqlite3.Connection):
+        sql = sql.replace('%s', '?')
+    cur.execute(sql, (user_id,))
+    user = cur.fetchone()
+    cur.close()
+    if not user:
+        flash('User not found.', 'error')
+        return redirect(url_for('admin_page'))
+    if _page_username_exists(db, username, excluding_user_id=user_id):
+        flash('That username already exists.', 'error')
+        return redirect(url_for('admin_page'))
+
+    updates = ['username=%s', 'role=%s']
+    params = [username, role]
+    if password:
+        updates.append('password_hash=%s')
+        params.append(
+            bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
+        )
+    params.append(user_id)
+    sql = f"UPDATE users SET {', '.join(updates)} WHERE id=%s AND deleted_at IS NULL"
+    if isinstance(db, sqlite3.Connection):
+        sql = sql.replace('%s', '?')
+    try:
+        _execute_audited_write(
+            db, sql, tuple(params), 'user', user_id, 'update',
+            session.get('user_id'),
+            {'changes': {'username': username, 'role': role,
+                         'password_changed': bool(password)}},
+        )
+    except (sqlite3.IntegrityError, MySQLIntegrityError) as error:
+        if not _is_duplicate_username_error(error):
+            raise
+        flash('That username already exists.', 'error')
+    else:
+        flash('User updated.', 'success')
+    return redirect(url_for('admin_page'))
+
+
+@app.route('/admin/users/<int:user_id>/delete', methods=['POST'])
+def admin_delete_user(user_id):
+    access_redirect = _admin_page_access_redirect()
+    if access_redirect:
+        return access_redirect
+    if user_id == session.get('user_id'):
+        flash('You cannot delete your own account.', 'error')
+        return redirect(url_for('admin_page'))
+
+    db = get_db()
+    sql = '''UPDATE users SET deleted_at=CURRENT_TIMESTAMP
+             WHERE id=%s AND deleted_at IS NULL'''
+    if isinstance(db, sqlite3.Connection):
+        sql = sql.replace('%s', '?')
+    _, changed = _execute_audited_write(
+        db, sql, (user_id,), 'user', user_id, 'delete',
+        session.get('user_id'), {'soft_deleted': True},
+    )
+    if changed:
+        flash('User deleted.', 'success')
+    else:
+        flash('User not found.', 'error')
+    return redirect(url_for('admin_page'))
 
 
 @app.route('/admin/audit', methods=['GET'])

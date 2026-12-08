@@ -2,26 +2,73 @@
 
 {% block content %}
 <h2>Admin User Management</h2>
-<table id="users-table" border="1">
-  <thead>
-    <tr><th>ID</th><th>Username</th><th>Role</th></tr>
-  </thead>
-  <tbody></tbody>
-</table>
-<script>
-async function loadUsers() {
-  const resp = await fetch('/api/users');
-  if (!resp.ok) { alert('Failed to load users'); return; }
-  const users = await resp.json();
-  const tbody = document.querySelector('#users-table tbody');
-  tbody.innerHTML = '';
-  users.forEach(u => {
-    const tr = document.createElement('tr');
-    tr.innerHTML = `<td>${u.id}</td><td>${u.username}</td><td>${u.role}</td>`;
-    tbody.appendChild(tr);
-  });
-}
-loadUsers();
-</script>
+
+<section aria-labelledby="create-user-heading">
+  <h3 id="create-user-heading">Create user</h3>
+  <form method="post" action="{{ url_for('admin_create_user') }}">
+    <label for="new-username">Username</label>
+    <input id="new-username" name="username" type="text" required>
+
+    <label for="new-password">Password</label>
+    <input id="new-password" name="password" type="password" required>
+
+    <label for="new-role">Role</label>
+    <select id="new-role" name="role" required>
+      <option value="TA_STUDENT">TA_STUDENT</option>
+      <option value="TA_MANAGER">TA_MANAGER</option>
+      <option value="ADMIN">ADMIN</option>
+    </select>
+
+    <button type="submit">Create user</button>
+  </form>
+</section>
+
+<section aria-labelledby="users-heading">
+  <h3 id="users-heading">Users</h3>
+  <table id="users-table" border="1">
+    <thead>
+      <tr><th>ID</th><th>Username</th><th>Role</th><th>New password</th><th>Actions</th></tr>
+    </thead>
+    <tbody>
+      {% for user in users %}
+      <tr>
+        <td>
+          <form id="edit-user-{{ user.id }}" method="post"
+                action="{{ url_for('admin_edit_user', user_id=user.id) }}"></form>
+          {{ user.id }}
+        </td>
+        <td>
+          <label for="username-{{ user.id }}">Username</label>
+          <input id="username-{{ user.id }}" name="username" type="text"
+                 value="{{ user.username }}" form="edit-user-{{ user.id }}" required>
+        </td>
+        <td>
+          <label for="role-{{ user.id }}">Role</label>
+          <select id="role-{{ user.id }}" name="role" form="edit-user-{{ user.id }}" required>
+            {% for role in ['TA_STUDENT', 'TA_MANAGER', 'ADMIN'] %}
+            <option value="{{ role }}" {% if user.role == role %}selected{% endif %}>
+              {{ role }}
+            </option>
+            {% endfor %}
+          </select>
+        </td>
+        <td>
+          <label for="password-{{ user.id }}">New password (optional)</label>
+          <input id="password-{{ user.id }}" name="password" type="password"
+                 form="edit-user-{{ user.id }}">
+        </td>
+        <td>
+          <button type="submit" form="edit-user-{{ user.id }}">Edit</button>
+          <form method="post" action="{{ url_for('admin_delete_user', user_id=user.id) }}"
+                onsubmit="return confirm('Delete this user?');">
+            <button type="submit">Delete</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
 <p><a href="/admin/courses">Manage Courses</a></p>
 {% endblock %}
