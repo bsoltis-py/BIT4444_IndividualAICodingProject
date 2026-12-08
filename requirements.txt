@@ -7,3 +7,4 @@ cffi
 cryptography
 bcrypt
 python-dotenv
+pytest
